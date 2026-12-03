@@ -1,0 +1,203 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #0b1017;
+  --surface: #111923;
+  --surface-elevated: #182432;
+
+  --canvas: #0b1017;
+  --raised: #0d141c;
+  --panel: #111923;
+  --panel-2: #16212d;
+  --panel-3: #1b2938;
+
+  --accent: #28d9b0;
+  --accent-dim: #1b9b80;
+  --solana-purple: #9945ff;
+  --deep-blue: #075985;
+  --blue-bright: #4aa3cf;
+
+  --text-primary: #f4f7fa;
+  --text-secondary: #8493a5;
+  --text-faint: #7c8ea3;
+
+  --danger: #ff5364;
+  --warning: #ffb547;
+
+  /* RGB channels let Tailwind generate alpha variants (bg-accent/10, etc.). */
+  --background-rgb: 11 16 23;
+  --raised-rgb: 13 20 28;
+  --surface-rgb: 17 25 35;
+  --elevated-rgb: 24 36 50;
+  --accent-rgb: 40 217 176;
+  --accent-dim-rgb: 27 155 128;
+  --solana-rgb: 153 69 255;
+  --deep-blue-rgb: 7 89 133;
+  --blue-bright-rgb: 74 163 207;
+  --ink-rgb: 244 247 250;
+  --muted-rgb: 132 147 165;
+  --faint-rgb: 124 142 163;
+  --danger-rgb: 255 83 100;
+  --warning-rgb: 255 181 71;
+
+  --border: rgba(244, 247, 250, 0.09);
+  --border-strong: rgba(244, 247, 250, 0.2);
+  --border-accent: rgba(40, 217, 176, 0.38);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  color-scheme: dark;
+  background: var(--background);
+}
+
+body {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  font-feature-settings: "ss01" on, "cv05" on;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(40, 217, 176, 0.24);
+  color: var(--text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.mono {
+  font-family: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Technical markers only. */
+.marker {
+  font-family: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* A ruled section: one line carries the hierarchy. */
+.section-rule {
+  border-top: 1px solid var(--border);
+}
+
+/* A panel is a single bounded instrument surface. */
+.panel {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 2px;
+}
+
+.panel-header {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--text-primary);
+}
+
+/* A faint measurement grid behind real charts and data fields. */
+.instrument-grid {
+  background-image:
+    linear-gradient(to right, rgba(244, 247, 250, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 247, 250, 0.032) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* The vertical execution boundary. One line, one meaning. */
+.boundary-line {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--border-accent) 6%,
+    var(--border-accent) 94%,
+    transparent
+  );
+}
+
+/* Ledger tables: rules, not boxes. */
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ledger-table th {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ledger-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+.ledger-table tbody tr:hover {
+  background: rgba(24, 36, 50, 0.4);
+}
+
+/* Restrained scrollbars for dense terminal surfaces. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-elevated) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--surface-elevated);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

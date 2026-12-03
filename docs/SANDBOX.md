@@ -8,6 +8,9 @@ the official `phoenix-rise-litesvm-test` fixture inside one LiteSVM VM per sessi
 fetches from RPC, never touches a live venue, holds no keys, and never spends SOL. Every order is a
 real program invocation against real protocol binaries; only the ledger is local.
 
+The judge-facing Next.js terminal in [`../web`](../web) consumes this API through a same-origin
+proxy; see [`../web/README.md`](../web/README.md) and [`screenshots/`](screenshots/).
+
 ## Provenance
 
 Pinned artifact values are compiled into `sandbox/src/provenance.rs`. At startup the service hashes

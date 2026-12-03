@@ -2,7 +2,7 @@
   "name": "tetherline",
   "private": true,
   "packageManager": "pnpm@9.15.9",
-  "workspaces": ["ts", "mcp"],
+  "workspaces": ["ts", "mcp", "web"],
   "scripts": {
     "build": "corepack pnpm -r --workspace-concurrency=1 build",
     "typecheck": "corepack pnpm -r --workspace-concurrency=1 typecheck",

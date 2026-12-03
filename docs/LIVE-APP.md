@@ -1,8 +1,11 @@
 # Live app and judge access plan
 
 Goal: a judge opens one URL and tries TETHERLINE in under two minutes — no wallet, no SOL, no
-Phoenix-eligible account, and no U.S. venue access. The UI is not built yet; this is the plan it
-will implement.
+Phoenix-eligible account, and no U.S. venue access.
+
+**Status update 2026-12-03:** the five-route Next.js terminal is built in [`web/`](../web) and
+tested against the local LiteSVM sandbox (12 Vitest + 2 Playwright tests). Live venue mode and the
+owner wallet flow remain future work. See [`../web/README.md`](../web/README.md).
 
 ## Why the devnet program alone is not enough
 
@@ -74,15 +77,15 @@ down and can be served from a static CDN.
 - Add a jurisdiction notice and disable live mode for U.S. requests. Phoenix is not available in
   the U.S.; the live app must be hosted and run outside it and must not imply U.S. availability.
 
-## UI pieces to build
+## UI pieces (implemented in `web/` unless noted)
 
-1. Market/status bar: cluster, program ID, mandate status (`ACTIVE`/`PAUSED`/`EXPIRED`), Pause.
-2. Order ticket: Long/Short, base lots, ticks, corridor indicators, reduce-only, min fill.
-3. PRE/POST margin card with provenance hover for every metric.
-4. Refusal feed: rule, `actual`/`limit`, shortfall, suggestion, “position unchanged”.
-5. “Largest size tested” ladder from sampled `/simulate` calls (never binary search).
-6. MCP/SDK drawer with copy-paste `get_limits` / `simulate_order` / `place_order` snippets.
-7. Wallet: Solflare-first owner flow; judges never need to connect.
+1. **Built:** Market/status bar with the persistent `LITESVM · LOCAL SIMULATION · NOT LIVE TRADING` badge.
+2. **Built:** Order ticket: long/short, base lots, ticks, match limit, minimum fill, last slot.
+3. **Built:** PRE/POST margin and position card with API-reported checks and explicit preview labels.
+4. **Built:** Refusal feed with rule, `actual`/`limit`, suggestion and raw `TETHERLINE_*` logs.
+5. **Not built:** “Largest size tested” ladder from sampled `/simulate` calls.
+6. **Not built:** MCP/SDK drawer; the MCP server exists separately.
+7. **Not built:** Solflare owner wallet. Judges never need a wallet for sandbox mode.
 
 ## Hosting and security
 
@@ -105,6 +108,6 @@ down and can be served from a static CDN.
 ## Build order
 
 1. **Done:** `sandbox/` Rust service reusing the LiteSVM harness (see [`SANDBOX.md`](SANDBOX.md)).
-2. `web/` Next.js terminal with replay/sandbox modes and the refusal/margin components.
-3. Snapshot exporter from the backend test logs.
+2. **Done:** `web/` Next.js terminal with the five routes, terminal, risk, history and infrastructure.
+3. Snapshot exporter from the backend test logs (replay mode remains a future static path).
 4. Deploy UI + sandbox outside the U.S.; add live mode after the mainnet deployment.

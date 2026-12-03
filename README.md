@@ -7,9 +7,9 @@
 > transaction — fill included — reverts.
 
 Built for the Phoenix × World × Solflare hackathon (Dec 2–8, 2026). This repository contains the
-on-chain Pinocchio program, Rust and TypeScript SDKs, an MCP server for agents, and a real-venue
-LiteSVM test matrix. The program is deployed on Solana devnet; the Next.js terminal is the next
-phase.
+on-chain Pinocchio program, Rust and TypeScript SDKs, an MCP server for agents, a real-venue
+LiteSVM test matrix, and the institutional Next.js execution-control terminal. The program is
+deployed on Solana devnet; the terminal runs against the local LiteSVM sandbox.
 
 ## Status at a glance
 
@@ -21,8 +21,9 @@ phase.
 | **Real-venue tests** | **14/14** LiteSVM tests against the deployed Phoenix Eternal + Hawkeye mainnet binaries |
 | **Sandbox service** | **13/13** sandbox tests against the real Phoenix/Hawkeye/TETHERLINE SBFs; localhost-only, no keys, no RPC ([`docs/SANDBOX.md`](docs/SANDBOX.md)) |
 | **SDK / MCP tests** | **30/30** TypeScript tests (22 SDK + 8 MCP) |
+| **Frontend tests** | **12** Vitest unit/component tests + **2** Playwright browser flows (desktop judge flow + mobile shell) |
 | **Live trading on devnet** | **No** — Phoenix Eternal and Hawkeye are not deployed on devnet, so no trader account, mandate or fill can exist there |
-| **Live app** | **Sandbox backend built** — `sandbox/` serves the judge modes over HTTP; the hosted Next.js terminal is the next phase |
+| **Judge terminal** | **Built** — five-route Next.js execution-control terminal against the real sandbox ([`web/README.md`](web/README.md)) |
 | **Traction** | **Zero** outside users so far (honest count; no invented usage) |
 | **Audit** | **Internal security/test audit only** (2026-12-03); no external audit. Use small amounts. |
 | **Safety claims** | None beyond the code: limits apply at execution time. This project never claims "cannot lose funds" or "cannot get liquidated." |
@@ -216,8 +217,9 @@ Implementation path:
    `/close`, `/reset` and `/health`. It binds to `127.0.0.1:8787` by default, never fetches from
    RPC and has no keys. It has no authentication: public deployment requires an authenticated
    reverse proxy with per-IP rate limiting. See [`docs/SANDBOX.md`](docs/SANDBOX.md).
-2. Point the Next.js UI at the sandbox by default; judges need no wallet. Reuse
-   `@tetherline/sdk` + `@tetherline/mcp` for the API routes and the MCP drawer.
+2. **Built:** the five-route Next.js terminal in `web/` runs against the sandbox by default:
+   Command Center, Execution Terminal, Risk & Mandates, Execution History and Infrastructure.
+   Judges need no wallet. See [`web/README.md`](web/README.md).
 3. Pre-open one live demo mandate on a demo Phoenix subaccount funded with a small amount. Keep
    the agent key server-side, cap size/session, rate-limit per IP, and never send the key to the
    client.
@@ -290,7 +292,14 @@ sha256sum "$TETHERLINE_PROGRAM_SO" /tmp/tetherline-devnet.so
 
 # TypeScript SDK + MCP (Node 24; pnpm pinned via corepack)
 corepack pnpm install
-corepack pnpm check          # build + typecheck + 30 TS tests
+corepack pnpm check          # build + typecheck + 30 TS tests + 12 web tests
+
+# Institutional frontend (sandbox above must be running)
+corepack pnpm --dir web dev        # http://127.0.0.1:3000
+corepack pnpm --dir web typecheck
+corepack pnpm --dir web build
+corepack pnpm --dir web test       # 12 Vitest tests
+corepack pnpm --dir web test:e2e   # 2 Playwright flows, web + sandbox running
 ```
 
 No devnet or mainnet transactions are sent by the test suite; everything runs in LiteSVM against
@@ -513,15 +522,15 @@ publish the raw counts.
 ## Status and next steps
 
 **Done:** on-chain program, Rust SDK, TypeScript SDK, MCP server, 14-test real-venue LiteSVM
-matrix, **judge-facing sandbox service with 13 passing sandbox tests**, 21 host rule tests,
+matrix, **judge-facing sandbox service with 13 passing sandbox tests**, **five-route Next.js
+execution-control terminal with 12 Vitest and 2 Playwright tests**, 21 host rule tests,
 30 TypeScript tests, V1–V7 evidence, **devnet deployment with a solana-verify SBPF v3 rebuild
 match**, and this README.
 
 **Not done:**
 
-1. **Next.js 15 terminal** — the sandbox backend exists and is tested, but the hosted UI
-   (Solflare-first wallet, order ticket, PRE/POST margin card, decoded refusal feed, sampled
-   max-safe-size ladder, replay/sandbox/live judge modes) is not built yet; access plan above.
+1. **Live venue mode** — the terminal runs against the local LiteSVM sandbox only. A server-side
+   live agent/owner flow on a non-U.S. mainnet deployment is not built; judges need no wallet.
 2. **Mainnet deployment outside the U.S.** — devnet has no Phoenix/Hawkeye, so a live venue
    deployment (with a dedicated RPC, verifiable build, Solscan links, and authority policy) is
    still required. Devnet is not a substitute.
@@ -548,9 +557,10 @@ programs/tetherline/       Pinocchio program
   src/system.rs            minimal System CPI (prefund-safe create)
 sdk/                       Rust instruction builders, PDAs, revert decoder
 sandbox/                   Axum + LiteSVM judge-facing HTTP service (localhost, no keys)
+web/                       Next.js 15 execution-control terminal (five routes, real sandbox API)
 ts/                        @tetherline/sdk (client, builders, decoder, max-safe-size)
 mcp/                       @tetherline/mcp (stdio + Streamable HTTP, audit)
-package.json               pnpm workspace (SDK + MCP)
+package.json               pnpm workspace (SDK + MCP + web)
 tests/tetherline-litesvm/  real Phoenix/Hawkeye LiteSVM harness + matrix
 docs/GATES.md              V1–V7 evidence
 docs/DEPLOYMENTS.md        devnet deployment record (IDs, signatures, hashes)

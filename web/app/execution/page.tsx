@@ -1,0 +1,224 @@
+"use client";
+
+import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { ExecutionBoundary } from "@/components/execution/execution-boundary";
+import { ExecutionEvidencePanel } from "@/components/execution/execution-evidence-panel";
+import { GuidedDemo } from "@/components/execution/guided-demo";
+import { ScenarioSelector } from "@/components/execution/scenario-selector";
+import { TerminalEmpty } from "@/components/execution/terminal-empty";
+import { TerminalWorkspace } from "@/components/execution/terminal-workspace";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ErrorState } from "@/components/shared/error-state";
+import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
+import { useExecution } from "@/hooks/use-execution";
+import { useOrderForm } from "@/hooks/use-order-form";
+import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
+import { useSessionActions } from "@/hooks/use-session-actions";
+import type { Preset } from "@/lib/api";
+import { toOrderRequest } from "@/lib/order-form";
+import { useSessionStore } from "@/lib/stores/session-store";
+
+const presetLabel: Record<Preset, string> = {
+  default: "normal execution",
+  risk_breach: "risk breach",
+};
+
+export default function ExecutionPage() {
+  const session = useSessionStore((state) => state.session);
+  const sessionId = useSessionStore((state) => state.sessionId);
+  const sessionPreset = useSessionStore((state) => state.preset);
+  const sessionLabel = useSessionStore((state) => state.label);
+  const health = useHealthQuery();
+  const { limits, position } = useSandboxQueries();
+  const actions = useSessionActions();
+  const execution = useExecution();
+  const { form } = useOrderForm(session);
+
+  const [scenario, setScenario] = useState<Preset>(sessionPreset ?? "default");
+  const [pendingPreset, setPendingPreset] = useState<Preset | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const previousSession = useRef<string | null>(sessionId);
+
+  useEffect(() => {
+    if (sessionPreset) setScenario(sessionPreset);
+  }, [sessionPreset]);
+
+  useEffect(() => {
+    if (previousSession.current !== sessionId) {
+      execution.clearSimulation();
+      execution.clearExecution();
+      previousSession.current = sessionId;
+    }
+  }, [execution, sessionId]);
+
+  const requestScenario = (next: Preset) => {
+    if (!session) {
+      setScenario(next);
+      return;
+    }
+    if (next === sessionPreset) {
+      setScenario(next);
+      return;
+    }
+    setPendingPreset(next);
+    setSwitchOpen(true);
+  };
+
+  const confirmSwitch = async () => {
+    if (!pendingPreset) return;
+    try {
+      await actions.restart.mutateAsync(pendingPreset);
+      setScenario(pendingPreset);
+      setSwitchOpen(false);
+    } catch {
+      setSwitchOpen(false);
+    }
+  };
+
+  const canTrade = Boolean(
+    session &&
+      limits.data &&
+      !limits.data.paused &&
+      !limits.data.expired &&
+      !actions.busy &&
+      !health.isError,
+  );
+
+  const disabledReason = !session
+    ? "Start a sandbox session to trade."
+    : health.isError
+      ? "The sandbox service is unavailable. Start it locally and retry."
+      : !limits.data
+        ? "Reading mandate state from the sandbox…"
+        : limits.data.expired
+          ? "The mandate is expired. Start a new session."
+          : limits.data.paused
+            ? "The mandate is paused. Resume it from the agent panel."
+            : actions.busy
+              ? "A session operation is in progress."
+              : undefined;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Execution Terminal"
+        subtitle="Simulate, commit and inspect the exact boundary between an agent request and Phoenix account state. The PRE/POST comparison and rollback proof are built from actual sandbox responses."
+        actions={
+          session ? (
+            <Button
+              variant="secondary"
+              onClick={() => setResetOpen(true)}
+              loading={actions.reset.isPending}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset fixture
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {health.isError ? (
+        <ErrorState
+          title="Sandbox service unavailable"
+          message="Start the Rust sandbox on 127.0.0.1:8787, or set SANDBOX_API_URL for the Next server, then retry."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+              Retry health check
+            </Button>
+          }
+        />
+      ) : null}
+
+      <ScenarioSelector
+        value={scenario}
+        sessionPreset={sessionPreset}
+        disabled={actions.busy}
+        onSelect={requestScenario}
+      />
+
+      <GuidedDemo
+        session={session}
+        preset={sessionPreset}
+        simulation={execution.simulation}
+        execution={execution.execution}
+      />
+
+      {!session ? (
+        <TerminalEmpty
+          preset={scenario}
+          pending={actions.create.isPending}
+          disabled={health.isError}
+          onStart={(preset) => actions.create.mutate(preset)}
+        />
+      ) : (
+        <>
+          <TerminalWorkspace
+            session={session}
+            limits={limits.data}
+            label={sessionLabel}
+            preset={sessionPreset ?? "default"}
+            form={form}
+            simulation={execution.simulation}
+            execution={execution.execution}
+            simulating={execution.simulate.isPending}
+            placing={execution.place.isPending}
+            canTrade={canTrade}
+            disabledReason={disabledReason}
+            busy={actions.busy}
+            onPause={() => actions.pause.mutate()}
+            onResume={() => actions.resume.mutate()}
+            onClose={() => actions.close.mutate()}
+            onSimulate={(values) => execution.simulate.mutate(toOrderRequest(values))}
+            onExecute={(values) => execution.place.mutate(toOrderRequest(values))}
+          />
+
+          <ExecutionBoundary
+            session={session}
+            simulation={execution.simulation}
+            execution={execution.execution}
+            position={position.data}
+          />
+
+          <ExecutionEvidencePanel
+            session={session}
+            simulation={execution.simulation}
+            execution={execution.execution}
+            lastError={execution.lastError}
+            position={position.data}
+          />
+        </>
+      )}
+
+      <ConfirmDialog
+        open={switchOpen}
+        onOpenChange={(open) => {
+          setSwitchOpen(open);
+          if (!open) setScenario(sessionPreset ?? "default");
+        }}
+        title={`Start ${pendingPreset ? presetLabel[pendingPreset] : ""} session?`}
+        description="The sandbox preset is fixed at session creation. The current session will be closed and a new fixture will be initialized with fresh state and fresh session budgets."
+        confirmLabel="Switch scenario"
+        danger={pendingPreset === "risk_breach"}
+        pending={actions.restart.isPending}
+        onConfirm={confirmSwitch}
+      />
+
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        title="Reset sandbox fixture?"
+        description="This calls the real reset endpoint and rebuilds the LiteSVM fixture. It is not a real account operation. Place/simulate budgets are not restored, and reset has its own per-session cap."
+        confirmLabel="Reset fixture"
+        pending={actions.reset.isPending}
+        onConfirm={() => {
+          actions.reset.mutate();
+          setResetOpen(false);
+        }}
+      />
+    </div>
+  );
+}

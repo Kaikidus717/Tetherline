@@ -27,6 +27,10 @@ nohup.out
 .DS_Store
 Thumbs.db
 
+# Next.js frontend
+web/.next/
+web/out/
+
 # Local Solana validator ledger
 test-ledger/
 
