@@ -4,17 +4,24 @@
 //! Phoenix Eternal + Hawkeye programs (fetched from mainnet when
 //! `PHOENIX_MAINNET_BPF_PROGRAMS=1`). TETHERLINE is loaded as an extra program.
 
+#![allow(clippy::result_large_err)] // LiteSVM's FailedTransactionMetadata is the API error type.
+
 use std::path::{Path, PathBuf};
 
 use litesvm::types::TransactionMetadata;
 use phoenix_rise_ix::constants::PHOENIX_PROGRAM_ID;
 use phoenix_rise_ix::delegate_trader::{DelegateTraderParams, create_delegate_trader_ix};
+use phoenix_rise_litesvm_test::fixture::sdk_localnet_seed_bytes;
 use phoenix_rise_litesvm_test::{
-    FixtureActor, FixtureMarket, SdkLocalnetContext, SdkLocalnetProgram,
-    default_sdk_localnet_fixture, find_sdk_localnet_program_paths, parse_pubkey, parse_pubkeys,
+    FixtureActor, FixtureMarket, SdkLocalnetContext, SdkLocalnetProgram, SdkLocalnetProgramPaths,
+    default_sdk_localnet_fixture, find_sdk_localnet_program_paths, mainnet_bpf_program_cache_dir,
+    mainnet_bpf_programs_enabled, parse_pubkey, parse_pubkeys,
 };
 use solana_instruction::Instruction;
+use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
 
 /// Env override for the built TETHERLINE SBF artifact.
 pub const PROGRAM_SO_ENV: &str = "TETHERLINE_PROGRAM_SO";
@@ -32,6 +39,17 @@ pub struct Harness {
     pub active_trader_buffer: Vec<Pubkey>,
 }
 
+/// Read-only preview of one `guarded_order` simulation.
+pub struct SimulatedOrderPreview {
+    /// Metadata (logs, return data, compute units) from the readonly run.
+    pub meta: TransactionMetadata,
+    /// Exact POST margin returned by a Hawkeye view executed in the same
+    /// simulated transaction.
+    pub margin: ViewMarginReturn,
+    /// Exact POST position for the mandate asset.
+    pub position: ViewAssetReturn,
+}
+
 fn program_so_path() -> PathBuf {
     if let Ok(path) = std::env::var(PROGRAM_SO_ENV) {
         return PathBuf::from(path);
@@ -40,6 +58,51 @@ fn program_so_path() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
     home.join("tetherline-sbf-target/deploy/tetherline_program.so")
+}
+
+/// Public path to the TETHERLINE SBF artifact used by the harness.
+pub fn tetherline_program_so_path() -> PathBuf {
+    program_so_path()
+}
+
+/// Resolve Phoenix/Ember/Hawkeye artifacts without fetching from RPC.
+///
+/// Explicit `RISE_SDK_LOCALNET_*_SO` paths win. Otherwise, the cached
+/// mainnet artifacts fetched by the 14-test suite are used. The sandbox
+/// runtime never fetches.
+pub fn runtime_program_paths() -> Result<SdkLocalnetProgramPaths, String> {
+    if !mainnet_bpf_programs_enabled()
+        && let Some(paths) = find_sdk_localnet_program_paths()
+    {
+        return Ok(paths);
+    }
+
+    let cache = mainnet_bpf_program_cache_dir();
+    let paths = SdkLocalnetProgramPaths {
+        phoenix_eternal: cache.join("phoenix_eternal-mainnet.so"),
+        ember: cache.join("phoenix_ember_program-mainnet.so"),
+        hawkeye: Some(cache.join("phoenix_hawkeye-mainnet.so")),
+        flight: None,
+        flicker: None,
+    };
+
+    let required = [
+        ("Phoenix Eternal", &paths.phoenix_eternal),
+        ("Ember", &paths.ember),
+        ("Hawkeye", paths.hawkeye.as_ref().expect("hawkeye path")),
+    ];
+    let missing: Vec<String> = required
+        .iter()
+        .filter(|(_, path)| !path.exists())
+        .map(|(name, path)| format!("{name} ({})", path.display()))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "missing cached Rise protocol artifacts: {}; run the 14-test LiteSVM suite once or set RISE_SDK_LOCALNET_*_SO",
+            missing.join(", ")
+        ));
+    }
+    Ok(paths)
 }
 
 fn require_file(path: &Path) {
@@ -55,7 +118,6 @@ fn require_file(path: &Path) {
 /// Build a harness around a fixture actor. Returns `None` only when the Rise
 /// protocol artifacts are unavailable and mainnet-fetch mode is off.
 pub fn setup_with_owner(owner_name: &str) -> Option<Harness> {
-    let fixture = default_sdk_localnet_fixture().expect("default fixture should deserialize");
     let Some(program_paths) = find_sdk_localnet_program_paths() else {
         eprintln!(
             "skipping TETHERLINE LiteSVM tests: missing Phoenix artifacts. \
@@ -63,6 +125,15 @@ pub fn setup_with_owner(owner_name: &str) -> Option<Harness> {
         );
         return None;
     };
+    setup_with_owner_and_paths(owner_name, program_paths)
+}
+
+/// Build a harness with explicit local protocol artifacts (no RPC fetch).
+pub fn setup_with_owner_and_paths(
+    owner_name: &str,
+    program_paths: SdkLocalnetProgramPaths,
+) -> Option<Harness> {
+    let fixture = default_sdk_localnet_fixture().expect("default fixture should deserialize");
     let so = program_so_path();
     require_file(&so);
 
@@ -107,7 +178,8 @@ use borsh::BorshDeserialize;
 use litesvm::types::FailedTransactionMetadata;
 use phoenix_rise_ix::constants::PHOENIX_GLOBAL_CONFIGURATION;
 use phoenix_rise_ix::hawkeye::{
-    HawkeyeReturnData, HawkeyeTraderViewAccounts, ViewMarginReturn, create_hawkeye_view_margin_ix,
+    HawkeyeReturnData, HawkeyeTraderViewAccounts, ViewAssetReturn, ViewMarginReturn,
+    create_hawkeye_view_margin_for_asset_ix, create_hawkeye_view_margin_ix,
     decode_hawkeye_return_data,
 };
 use solana_compute_budget_interface::ComputeBudgetInstruction;
@@ -195,33 +267,42 @@ impl Harness {
     }
 
     pub fn update_mandate(&mut self, args: &UpdateMandateArgs) -> TransactionMetadata {
+        self.try_update_mandate(args).unwrap_or_else(|error| {
+            panic!(
+                "update-mandate failed: {:?}\n{}",
+                error.err,
+                error.meta.logs.join("\n")
+            )
+        })
+    }
+
+    pub fn try_update_mandate(
+        &mut self,
+        args: &UpdateMandateArgs,
+    ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
         let ix = build_update_mandate_ix(self.owner_key(), self.mandate_key(), args);
-        self.context.send_instructions_with_metadata(
-            with_budget(300_000, vec![ix]),
-            &self.owner.seed,
-            "update-mandate",
-        )
+        self.context
+            .try_send_instructions_with_metadata(with_budget(300_000, vec![ix]), &self.owner.seed)
     }
 
     pub fn close_mandate(&mut self) -> TransactionMetadata {
+        self.try_close_mandate().unwrap_or_else(|error| {
+            panic!(
+                "close-mandate failed: {:?}\n{}",
+                error.err,
+                error.meta.logs.join("\n")
+            )
+        })
+    }
+
+    pub fn try_close_mandate(&mut self) -> Result<TransactionMetadata, FailedTransactionMetadata> {
         let ix = build_close_mandate_ix(self.owner_key(), self.mandate_key(), self.trader_key());
-        self.context.send_instructions_with_metadata(
-            with_budget(400_000, vec![ix]),
-            &self.owner.seed,
-            "close-mandate",
-        )
+        self.context
+            .try_send_instructions_with_metadata(with_budget(400_000, vec![ix]), &self.owner.seed)
     }
 
     pub fn margin(&mut self) -> ViewMarginReturn {
-        let accounts = HawkeyeTraderViewAccounts {
-            phoenix_program_id: *PHOENIX_PROGRAM_ID,
-            global_config: *PHOENIX_GLOBAL_CONFIGURATION,
-            global_trader_index: self.global_trader_index.clone(),
-            active_trader_buffer: self.active_trader_buffer.clone(),
-            perp_asset_map: self.perp_asset_map,
-            trader: self.trader_key(),
-        };
-        let ix: Instruction = create_hawkeye_view_margin_ix(accounts).into();
+        let ix: Instruction = create_hawkeye_view_margin_ix(self.hawkeye_accounts()).into();
         let tx =
             self.context
                 .send_instructions_with_metadata(vec![ix], "payer", "hawkeye-view-margin");
@@ -229,6 +310,19 @@ impl Harness {
             HawkeyeReturnData::Margin(margin) => margin,
             _ => panic!("expected Hawkeye margin return"),
         }
+    }
+
+    fn guarded_order_instruction(&self, agent: Pubkey, args: &GuardedOrderArgs) -> Instruction {
+        build_guarded_order_ix(
+            agent,
+            self.trader_key(),
+            self.perp_asset_map,
+            self.orderbook,
+            &self.global_trader_index,
+            &self.active_trader_buffer,
+            args,
+        )
+        .expect("build guarded order")
     }
 
     pub fn guarded_order(
@@ -247,18 +341,88 @@ impl Harness {
         agent: Pubkey,
         args: &GuardedOrderArgs,
     ) -> Result<TransactionMetadata, FailedTransactionMetadata> {
-        let ix = build_guarded_order_ix(
-            agent,
-            self.trader_key(),
-            self.perp_asset_map,
-            self.orderbook,
-            &self.global_trader_index,
-            &self.active_trader_buffer,
-            args,
-        )
-        .expect("build guarded order");
+        let ix = self.guarded_order_instruction(agent, args);
         self.context
             .try_send_instructions_with_metadata(with_budget(200_000, vec![ix]), signer_seed)
+    }
+
+    /// Sign a transaction with the reconstructed agent key against the current
+    /// LiteSVM blockhash.
+    fn agent_transaction(&self, keypair: &Keypair, instructions: Vec<Instruction>) -> Transaction {
+        Transaction::new_signed_with_payer(
+            &instructions,
+            Some(&self.agent),
+            &[keypair],
+            self.context.svm.latest_blockhash(),
+        )
+    }
+
+    fn agent_keypair(&self) -> Keypair {
+        let keypair = Keypair::new_from_array(sdk_localnet_seed_bytes(
+            &self.context.fixture.keypair_base_seed,
+            &self.agent_seed,
+        ));
+        assert_eq!(
+            keypair.pubkey(),
+            self.agent,
+            "reconstructed agent key must match the harness agent"
+        );
+        keypair
+    }
+
+    /// Preview `guarded_order` without committing any account state.
+    ///
+    /// LiteSVM's `simulate_transaction` executes against a readonly view of the
+    /// account store and returns preview accounts instead of syncing them back
+    /// into the VM. We run the order twice, appending one Hawkeye view each
+    /// time, so the response can carry the exact POST margin and position even
+    /// though the session state is untouched.
+    pub fn simulate_guarded_order(
+        &mut self,
+        args: &GuardedOrderArgs,
+    ) -> Result<SimulatedOrderPreview, FailedTransactionMetadata> {
+        let keypair = self.agent_keypair();
+        let asset_id = self.mandate().asset_id;
+
+        let mut order_with_margin = with_budget(
+            400_000,
+            vec![self.guarded_order_instruction(self.agent, args)],
+        );
+        order_with_margin.push(create_hawkeye_view_margin_ix(self.hawkeye_accounts()).into());
+        let margin_info = self
+            .context
+            .svm
+            .simulate_transaction(self.agent_transaction(&keypair, order_with_margin))?;
+        let margin = match decode_hawkeye_return_data(&margin_info.meta.return_data.data)
+            .expect("decode Hawkeye margin")
+        {
+            HawkeyeReturnData::Margin(margin) => margin,
+            _ => panic!("expected Hawkeye margin return"),
+        };
+
+        let mut order_with_position = with_budget(
+            400_000,
+            vec![self.guarded_order_instruction(self.agent, args)],
+        );
+        order_with_position.push(
+            create_hawkeye_view_margin_for_asset_ix(self.hawkeye_accounts(), asset_id).into(),
+        );
+        let position_info = self
+            .context
+            .svm
+            .simulate_transaction(self.agent_transaction(&keypair, order_with_position))?;
+        let position = match decode_hawkeye_return_data(&position_info.meta.return_data.data)
+            .expect("decode Hawkeye position")
+        {
+            HawkeyeReturnData::Asset(asset) => asset,
+            _ => panic!("expected Hawkeye asset return"),
+        };
+
+        Ok(SimulatedOrderPreview {
+            meta: margin_info.meta,
+            margin,
+            position,
+        })
     }
 
     pub fn mandate(&self) -> Mandate {
@@ -279,6 +443,37 @@ impl Harness {
 
     pub fn account_exists(&self, key: &Pubkey) -> bool {
         self.context.svm.get_account(key).is_some()
+    }
+
+    /// Current LiteSVM slot (the session warps to slot 200 on creation).
+    pub fn current_slot(&self) -> u64 {
+        self.context.svm.get_sysvar::<solana_clock::Clock>().slot
+    }
+
+    fn hawkeye_accounts(&self) -> HawkeyeTraderViewAccounts {
+        HawkeyeTraderViewAccounts {
+            phoenix_program_id: *PHOENIX_PROGRAM_ID,
+            global_config: *PHOENIX_GLOBAL_CONFIGURATION,
+            global_trader_index: self.global_trader_index.clone(),
+            active_trader_buffer: self.active_trader_buffer.clone(),
+            perp_asset_map: self.perp_asset_map,
+            trader: self.trader_key(),
+        }
+    }
+
+    /// Read the per-asset position via Hawkeye `ViewMarginForAsset`.
+    pub fn position(&mut self, asset_id: u32) -> ViewAssetReturn {
+        let ix: Instruction =
+            create_hawkeye_view_margin_for_asset_ix(self.hawkeye_accounts(), asset_id).into();
+        let tx = self.context.send_instructions_with_metadata(
+            vec![ix],
+            "payer",
+            "hawkeye-view-margin-for-asset",
+        );
+        match decode_hawkeye_return_data(&tx.return_data.data).expect("decode Hawkeye position") {
+            HawkeyeReturnData::Asset(asset) => asset,
+            _ => panic!("expected Hawkeye asset return"),
+        }
     }
 }
 

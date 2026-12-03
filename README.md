@@ -19,9 +19,10 @@ phase.
 | **Verifiable build** | `solana-verify 0.5.2` SBPF v3 rebuild matches the deployed program hash (`2b83c80a…`) |
 | **Mainnet** | **Not deployed.** Phoenix is not available in the U.S.; any mainnet deployment must be hosted and run outside the U.S. |
 | **Real-venue tests** | **14/14** LiteSVM tests against the deployed Phoenix Eternal + Hawkeye mainnet binaries |
+| **Sandbox service** | **10/10** HTTP tests against the real Phoenix/Hawkeye/TETHERLINE SBFs; localhost-only, no keys, no RPC ([`docs/SANDBOX.md`](docs/SANDBOX.md)) |
 | **SDK / MCP tests** | **30/30** TypeScript tests (22 SDK + 8 MCP) |
 | **Live trading on devnet** | **No** — Phoenix Eternal and Hawkeye are not deployed on devnet, so no trader account, mandate or fill can exist there |
-| **Live app** | **Not built yet** — the hosted Next.js terminal is the next phase; judge access plan below |
+| **Live app** | **Sandbox backend built** — `sandbox/` serves the judge modes over HTTP; the hosted Next.js terminal is the next phase |
 | **Traction** | **Zero** outside users so far (honest count; no invented usage) |
 | **Audit** | **Unaudited.** Use small amounts. |
 | **Safety claims** | None beyond the code: limits apply at execution time. This project never claims "cannot lose funds" or "cannot get liquidated." |
@@ -188,6 +189,7 @@ the attestation can be added once the repo is public.
 | Environment | Program | Phoenix / Hawkeye | What can be demonstrated |
 |---|---|---|---|
 | **LiteSVM (repo tests)** | local SBF build | deployed **mainnet** binaries loaded locally | 14-test real-venue matrix: fills, refusals, atomic rollback, delegation, close |
+| **Sandbox service** | local SBF build | cached **mainnet** binaries loaded locally | HTTP judge path: session, `/simulate`, `/place`, rollback proof, pause/resume/close/reset |
 | **Solana devnet** | deployed `D9Cd…` | **absent** (`AccountNotFound`) | program is live/executable; byte-for-byte build proof |
 | **Solana mainnet** | **not deployed** | deployed | nothing yet; this is the next deployment step, outside the U.S. |
 
@@ -209,8 +211,10 @@ Phoenix connection:
 
 Implementation path:
 
-1. Build `sandbox/`: a small Rust HTTP service that reuses `tests/tetherline-litesvm` and serves
-   `/session`, `/limits`, `/margin`, `/position`, `/simulate`, `/place`, `/pause`, `/reset`.
+1. **Built:** `sandbox/` is a Rust/Axum service that reuses `tests/tetherline-litesvm` and serves
+   `/session`, `/limits`, `/margin`, `/position`, `/simulate`, `/place`, `/pause`, `/resume`,
+   `/close`, `/reset` and `/health`. It binds to `127.0.0.1:8787` by default, never fetches from
+   RPC and has no keys. See [`docs/SANDBOX.md`](docs/SANDBOX.md).
 2. Point the Next.js UI at the sandbox by default; judges need no wallet. Reuse
    `@tetherline/sdk` + `@tetherline/mcp` for the API routes and the MCP drawer.
 3. Pre-open one live demo mandate on a demo Phoenix subaccount funded with a small amount. Keep
@@ -262,6 +266,14 @@ export RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1
 export TETHERLINE_PROGRAM_SO="$HOME/tetherline-sbf-target/deploy/tetherline_program.so"
 export CARGO_TARGET_DIR="$HOME/tetherline-host-target"
 cargo test -p tetherline-litesvm --test backend -- --nocapture --test-threads=1
+
+# 10 sandbox HTTP tests against the same real binaries (no RPC, no keys)
+tools/test-sandbox.sh
+# equivalent: cargo test -p tetherline-sandbox --test api -- --test-threads=1
+
+# Run the local judge-facing sandbox on 127.0.0.1:8787
+tools/sandbox.sh
+# equivalent: cargo run -p tetherline-sandbox
 
 # 21 pure rule/layout tests
 cargo test -p tetherline-interface
@@ -500,14 +512,15 @@ publish the raw counts.
 ## Status and next steps
 
 **Done:** on-chain program, Rust SDK, TypeScript SDK, MCP server, 14-test real-venue LiteSVM
-matrix, 21 host rule tests, 30 TypeScript tests, V1–V7 evidence, **devnet deployment with a
-solana-verify SBPF v3 rebuild match**, and this README.
+matrix, **judge-facing sandbox HTTP service with 10 passing LiteSVM tests**, 21 host rule tests,
+30 TypeScript tests, V1–V7 evidence, **devnet deployment with a solana-verify SBPF v3 rebuild
+match**, and this README.
 
 **Not done:**
 
-1. **Live app (Next.js 15 terminal)** — Solflare-first wallet, order ticket, PRE/POST margin card,
-   decoded refusal feed, sampled max-safe-size ladder, and replay/sandbox/live judge modes. Not
-   built yet; access plan above.
+1. **Next.js 15 terminal** — the sandbox backend exists and is tested, but the hosted UI
+   (Solflare-first wallet, order ticket, PRE/POST margin card, decoded refusal feed, sampled
+   max-safe-size ladder, replay/sandbox/live judge modes) is not built yet; access plan above.
 2. **Mainnet deployment outside the U.S.** — devnet has no Phoenix/Hawkeye, so a live venue
    deployment (with a dedicated RPC, verifiable build, Solscan links, and authority policy) is
    still required. Devnet is not a substitute.
@@ -533,6 +546,7 @@ programs/tetherline/       Pinocchio program
   src/close_mandate.rs
   src/system.rs            minimal System CPI (prefund-safe create)
 sdk/                       Rust instruction builders, PDAs, revert decoder
+sandbox/                   Axum + LiteSVM judge-facing HTTP service (localhost, no keys)
 ts/                        @tetherline/sdk (client, builders, decoder, max-safe-size)
 mcp/                       @tetherline/mcp (stdio + Streamable HTTP, audit)
 package.json               pnpm workspace (SDK + MCP)
@@ -540,6 +554,7 @@ tests/tetherline-litesvm/  real Phoenix/Hawkeye LiteSVM harness + matrix
 docs/GATES.md              V1–V7 evidence
 docs/DEPLOYMENTS.md        devnet deployment record (IDs, signatures, hashes)
 docs/LIVE-APP.md           live-app modes + judge access plan
+docs/SANDBOX.md            sandbox provenance, API, security, validation results
 ```
 
 ## Implementation notes

@@ -29,23 +29,30 @@ Next.js 15 terminal (hosted outside the U.S.)
   `-- Owner: browser wallet -> create/pause/close mandate
 ```
 
-### 1. Sandbox service (the key fix)
+### 1. Sandbox service (implemented; the key fix)
 
-A small Rust HTTP service (Axum or Hyper) that reuses `tests/tetherline-litesvm`:
+**Status: built in [`sandbox/`](../sandbox) and validated by 10 HTTP tests against the real
+Phoenix/Hawkeye/TETHERLINE SBFs. See [`SANDBOX.md`](SANDBOX.md) for provenance, the full API,
+read-only/commit semantics and security limits.**
+
+A small Rust HTTP service (Axum) that reuses `tests/tetherline-litesvm`:
 it boots `phoenix-rise-litesvm-test` with the deployed Phoenix Eternal + Hawkeye `.so` files and
 the TETHERLINE SBF, creates a fresh owner/agent/trader/mandate, and exposes the real program:
 
+- `GET /health` — artifact SHA-256 provenance, versions, fixture, session count
 - `POST /session` — fresh sandbox, returns owner/agent/trader/mandate addresses and limits
 - `GET /limits`, `/margin`, `/position`
-- `POST /simulate` — side, base lots, price, match limit, min fill → accepted/refused,
-  PRE/POST margin, `TETHERLINE_*` logs, decoded refusal
-- `POST /place` — executes against the sandbox only (no real funds), returns fill/refusal
-  and the mutated mandate/counters
+- `POST /simulate` — readonly preview: accepted/refused, PRE/POST margin and position,
+  `TETHERLINE_*` logs, decoded refusal; never commits state
+- `POST /place` — executes against the sandbox only (no real funds), returns fill/refusal and the
+  mutated mandate/counters; failures roll back atomically
 - `POST /pause`, `/resume`, `/close`, `/reset`
 
-Every response carries `{ value, source: "litesvm:<test>", fetchedAt, slot? }`. The UI's refusal
-decoder and max-safe-size ladder call `/simulate` exactly as they would call mainnet. Package it
-as a Docker image; it has no secrets and can run next to the UI. This gives judges real
+Every response carries an `execution` object: `mode=litesvm`, `live=false`, and
+`outcome=read|simulated|executed|rejected`. The UI's refusal decoder and max-safe-size ladder call
+`/simulate` exactly as they would call mainnet. The service has no secrets, binds `127.0.0.1:8787`
+by default, refuses a non-loopback bind unless explicitly overridden, and must sit behind an
+authenticated, per-IP rate-limited proxy before any public exposure. This gives judges real
 `guarded_order` behavior (including atomic refusal) with zero funds and no live venue access.
 
 ### 2. Replay snapshots
@@ -97,7 +104,7 @@ down and can be served from a static CDN.
 
 ## Build order
 
-1. `sandbox/` Rust service reusing the LiteSVM harness + Dockerfile.
+1. **Done:** `sandbox/` Rust service reusing the LiteSVM harness (see [`SANDBOX.md`](SANDBOX.md)).
 2. `web/` Next.js terminal with replay/sandbox modes and the refusal/margin components.
 3. Snapshot exporter from the backend test logs.
 4. Deploy UI + sandbox outside the U.S.; add live mode after the mainnet deployment.

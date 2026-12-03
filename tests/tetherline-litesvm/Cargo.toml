@@ -10,9 +10,13 @@ borsh = { workspace = true }
 litesvm = { workspace = true }
 phoenix-rise-ix = { workspace = true, features = ["solana"] }
 phoenix-rise-litesvm-test = { workspace = true }
+solana-clock = { workspace = true }
 solana-compute-budget-interface = { workspace = true }
 solana-instruction = { workspace = true }
+solana-keypair = { workspace = true }
 solana-pubkey = { workspace = true }
+solana-signer = { workspace = true }
+solana-transaction = { workspace = true }
 tetherline-interface = { path = "../../interface" }
 tetherline-sdk = { path = "../../sdk" }
 

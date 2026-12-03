@@ -1,0 +1,35 @@
+[package]
+name = "tetherline-sandbox"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+publish = false
+
+[[bin]]
+name = "tetherline-sandbox"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+borsh = { workspace = true }
+hex = "0.4"
+litesvm = { workspace = true }
+phoenix-rise-ix = { workspace = true, features = ["solana"] }
+phoenix-rise-litesvm-test = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+solana-clock = { workspace = true }
+solana-instruction = { workspace = true }
+solana-instruction-error = { workspace = true }
+solana-pubkey = { workspace = true }
+solana-transaction-error = { workspace = true }
+tetherline-interface = { path = "../interface" }
+tetherline-litesvm = { path = "../tests/tetherline-litesvm" }
+tetherline-sdk = { path = "../sdk" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }
+tower-http = { version = "0.6", features = ["cors"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
