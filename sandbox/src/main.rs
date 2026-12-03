@@ -63,12 +63,8 @@ async fn run() -> Result<(), tetherline_sandbox::error::ApiError> {
         std::env::var("SANDBOX_ALLOW_PUBLIC_BIND").as_deref(),
         Ok("1") | Ok("true")
     );
-    if !bind.ip().is_loopback() && !allow_public {
-        return Err(tetherline_sandbox::error::ApiError::bad_request(format!(
-            "refusing non-loopback SANDBOX_BIND {bind}: the sandbox has no authentication. \
-             Set SANDBOX_ALLOW_PUBLIC_BIND=1 only behind an authenticated, rate-limited proxy"
-        )));
-    }
+    tetherline_sandbox::validate_bind(bind, allow_public)
+        .map_err(tetherline_sandbox::error::ApiError::bad_request)?;
     let app = router(Arc::clone(&manager));
     let listener = tokio::net::TcpListener::bind(bind).await.map_err(|error| {
         tetherline_sandbox::error::ApiError::unavailable(format!("cannot bind {bind}: {error}"))

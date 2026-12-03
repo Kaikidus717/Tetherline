@@ -118,13 +118,7 @@ fn require_file(path: &Path) {
 /// Build a harness around a fixture actor. Returns `None` only when the Rise
 /// protocol artifacts are unavailable and mainnet-fetch mode is off.
 pub fn setup_with_owner(owner_name: &str) -> Option<Harness> {
-    let Some(program_paths) = find_sdk_localnet_program_paths() else {
-        eprintln!(
-            "skipping TETHERLINE LiteSVM tests: missing Phoenix artifacts. \
-             Set PHOENIX_MAINNET_BPF_PROGRAMS=1 (and RISE_SDK_LOCALNET_REQUIRE_PROGRAMS=1)."
-        );
-        return None;
-    };
+    let program_paths = find_sdk_localnet_program_paths()?;
     setup_with_owner_and_paths(owner_name, program_paths)
 }
 
@@ -170,8 +164,20 @@ pub fn setup_with_owner_and_paths(
     })
 }
 
-pub fn setup() -> Option<Harness> {
-    setup_with_owner("taker0")
+/// Build a harness for the real-venue regression suite.
+///
+/// # Panics
+///
+/// Panics when Phoenix Eternal, Ember, Hawkeye or the TETHERLINE SBF is
+/// missing. Tests must fail rather than silently return success.
+pub fn setup() -> Harness {
+    setup_with_owner("taker0").unwrap_or_else(|| {
+        panic!(
+            "required Phoenix/Ember/Hawkeye artifacts are missing; run with \
+             PHOENIX_MAINNET_BPF_PROGRAMS=1 after caching the mainnet BPFs, or set \
+             RISE_SDK_LOCALNET_*_SO"
+        )
+    })
 }
 
 use borsh::BorshDeserialize;

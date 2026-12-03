@@ -59,6 +59,19 @@ Each `POST /session` starts one OS thread owning one LiteSVM instance. Initializ
 8. A snapshot (limits, margin, position) is returned; the worker then serves commands until TTL,
    close, or manager shutdown.
 
+## Session identifiers and secret material
+
+- `POST /session` returns `s-` followed by 64 lowercase hex characters: 32 bytes (256 bits) from
+  the operating-system CSPRNG (`getrandom`). IDs are not timestamp/counter based and contain no
+  fixture data.
+- Collisions are checked against the live session map while the slot is reserved under one lock.
+  After 8 collisions the request fails rather than replacing a live session.
+- The ID is a bearer capability for one in-memory session. Clients send it only in
+  `x-session-id`. The service does not log session IDs, and worker thread names are generic.
+- Fixture signing keys, deterministic agent seeds and `keypair_base_seed` are never serialized.
+  Responses contain only public keys/addresses, margin, position and program logs. Tests assert
+  that the agent seed string and seed field never appear in session or order responses/logs.
+
 ## HTTP API
 
 All session-scoped routes require the `x-session-id` header returned by `POST /session`.
@@ -160,6 +173,7 @@ Environment:
 | `SANDBOX_MAX_SESSIONS` | `8` | concurrent VM/thread cap |
 | `SANDBOX_MAX_PLACES` | `50` | committing orders per session |
 | `SANDBOX_MAX_SIMULATES` | `200` | simulations per session |
+| `SANDBOX_MAX_RESETS` | `10` | VM rebuilds per session; resets do not restore other budgets |
 | `TETHERLINE_PROGRAM_SO` | `$HOME/tetherline-sbf-target/deploy/tetherline_program.so` | TETHERLINE SBF |
 | `RISE_SDK_LOCALNET_*_SO` | unset | explicit Phoenix/Ember/Hawkeye paths |
 | `PHOENIX_MAINNET_BPF_PROGRAM_CACHE_DIR` | `$CARGO_TARGET_DIR/deploy/.cache` | cached protocol binaries |
@@ -170,36 +184,76 @@ local cached artifacts and must never fetch from RPC.
 ## Security and resource limits
 
 - Default bind is loopback. A non-loopback `SANDBOX_BIND` is rejected unless
-  `SANDBOX_ALLOW_PUBLIC_BIND=1`; there is no authentication.
-- Per-session caps (TTL, places, simulates), a global session cap, a 16 KiB request-body limit,
-  serialized commands per session, and `catch_unwind` around fixture setup.
+  `SANDBOX_ALLOW_PUBLIC_BIND=1`; there is no authentication. This is enforced by a unit-tested
+  `validate_bind` helper and by the compiled binary.
+- Session identifiers are 256-bit CSPRNG values (see above), so they cannot be guessed or
+  enumerated. Concurrent creates reserve slots atomically: with one slot free, exactly one create
+  succeeds and the rest receive HTTP 429.
+- Per-session caps (TTL, places, simulates, resets), a global session cap, a 16 KiB request-body
+  limit, serialized commands per session, and `catch_unwind` around fixture setup.
+- The place/simulate budgets deliberately survive `/reset`; reset has its own cap
+  (`SANDBOX_MAX_RESETS`). A client cannot bypass rate limits by resetting the VM.
+- Session isolation under concurrent requests is covered by a test that places orders in two
+  sessions simultaneously and verifies independent counters and positions.
 - Session state is in-memory only; a process restart discards it.
-- CORS is permissive for local development. This service must not be exposed publicly as-is:
-  put it behind an authenticated, per-IP rate-limited reverse proxy first.
-- No private keys, no signer, no RPC, no live venue, and no funds exist in the sandbox.
+- CORS is permissive for local development. **Do not expose this service directly.** Any public
+  deployment must sit behind an authenticated reverse proxy with per-IP rate limiting; the service
+  itself has no users, authentication, or per-IP limits. Public hosting is deliberately not
+  enabled by this repository.
+- No private keys, no user signer, no RPC, no live venue, and no funds exist in the sandbox.
 
-## Validation (2026-12-03)
+## Validation (2026-12-03 security/test audit)
 
-Commands were run against the real artifacts on WSL2 Ubuntu:
+Commands were run against the real artifacts on WSL2 Ubuntu. Every count below is from the actual
+run; nothing was skipped.
 
-- `cargo test -p tetherline-sandbox --test api -- --test-threads=1`: **10 passed, 0 failed**
-  (21.84 s), covering session creation, a real fill, post-CPI maintenance rollback, read-only
-  simulation + preview, pause/resume, reset, close, invalid requests, rate limits and session
-  isolation.
-- `cargo test -p tetherline-litesvm --test backend -- --test-threads=1`: **14 passed, 0 failed**
-  (20.09 s). The pre-existing real-venue matrix is unchanged.
+- `cargo test -p tetherline-sandbox --test api -- --test-threads=1`:
+  **13 executed, 13 passed, 0 failed, 0 ignored** (35.35 s). Covers session creation with CSPRNG
+  IDs and seed-leak checks, a real fill, post-CPI rollback, read-only simulation + preview,
+  pause/resume, reset, close, invalid requests, reset-proof per-session limits, reset cap,
+  concurrent cross-session isolation, concurrent session-cap enforcement, and the loopback bind
+  guard.
+- `cargo test -p tetherline-sandbox --lib`: **1 executed, 1 passed, 0 failed, 0 ignored**
+  (256-bit random hex ID format and uniqueness over 64 samples).
+- `cargo test -p tetherline-litesvm --test backend -- --test-threads=1`:
+  **14 executed, 14 passed, 0 failed, 0 ignored** (26.78 s). The setup now panics on missing
+  artifacts instead of returning early.
+- TypeScript: `vitest run` in `ts/`: **22 passed** (6 files); in `mcp/`: **8 passed** (2 files).
+  Both `tsc --noEmit` typechecks pass.
 - `cargo check --workspace --all-targets`: pass.
-- All four SBF SHA-256 values and the fixture SHA-256 matched the pinned provenance table.
+- Missing-artifact negative checks (two deliberate sandbox runs with a bad TETHERLINE path and with
+  an empty Phoenix cache): each **0 passed, 1 failed, exit 101**, with an explicit panic naming the
+  missing artifacts. The backend suite also failed explicitly against an empty Phoenix cache
+  (**0 passed, 1 failed, exit 101**). This proves the tests cannot silently succeed when artifacts
+  are absent.
+- Formatting/Clippy for the audited crates: `cargo fmt -p tetherline-sandbox -p tetherline-litesvm
+  -- --check` and `cargo clippy -p tetherline-sandbox -p tetherline-litesvm --all-targets
+  --no-deps -- -D warnings` pass.
+- Workspace-wide checks still report pre-existing issues in untouched interface code:
+  `cargo fmt --all -- --check` wants an import reorder in `interface/examples/vectors.rs`, and
+  `cargo clippy --workspace --all-targets -- -D warnings` flags
+  `manual_saturating_arithmetic` in `interface/src/bounds.rs`. Neither was introduced or modified
+  by this audit; the on-chain-adjacent interface was intentionally left untouched.
+- Live smoke test: `/health`, `/session`, `/simulate`, `/place`, `/pause`, `/resume`, `/close` all
+  succeeded; all four SBF SHA-256 values matched the pinned provenance table; a 64-hex-character
+  random session ID was issued; and `SANDBOX_BIND=0.0.0.0:0` was refused at startup.
 
-An earlier run exposed a request-encoding mismatch: responses serialize prices as decimal strings
-but `OrderRequest` only accepted JSON numbers. The API now accepts both shapes, and the full suite
-was rerun after the fix.
+No test in the sandbox or backend suites is marked `#[ignore]`; both report **0 ignored**. There
+are no optional tests that can silently return success: missing artifacts fail with an explicit
+panic naming the missing file. The TypeScript suites also reported no skipped tests.
+
+An earlier run also exposed a request-encoding mismatch (decimal-string quantities were rejected);
+that was fixed by accepting both JSON numbers and decimal strings.
 
 ## Limitations
 
 - The Next.js judge terminal is not built; this is its backend contract.
-- No per-IP rate limiting or authentication is implemented in the service itself; do not expose it
-  directly to the internet.
+- The service has no authentication, users, or per-IP rate limiting. Public deployment **requires**
+  an authenticated reverse proxy with per-IP rate limiting; do not enable public hosting directly.
+- Session IDs are bearer capabilities. Treat them as secrets: send them only in `x-session-id` and
+  keep them out of URLs and logs.
+- Reset is capped per session, but a client can still create a new session after the old one
+  expires or closes. Global/per-IP session-creation limits belong at the reverse proxy.
 - The sandbox proves program behavior against deployed protocol binaries, not mainnet execution.
   It is not a substitute for the non-U.S. mainnet deployment described in `LIVE-APP.md`.
 - Each session is a single market (BTC) with the fixture's fixed collateral and orderbook.

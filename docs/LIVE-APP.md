@@ -31,7 +31,7 @@ Next.js 15 terminal (hosted outside the U.S.)
 
 ### 1. Sandbox service (implemented; the key fix)
 
-**Status: built in [`sandbox/`](../sandbox) and validated by 10 HTTP tests against the real
+**Status: built in [`sandbox/`](../sandbox) and validated by 13 sandbox tests against the real
 Phoenix/Hawkeye/TETHERLINE SBFs. See [`SANDBOX.md`](SANDBOX.md) for provenance, the full API,
 read-only/commit semantics and security limits.**
 

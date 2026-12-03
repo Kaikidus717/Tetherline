@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,6 +20,8 @@ use crate::provenance::ArtifactSet;
 
 const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
+const SESSION_ID_BYTES: usize = 32;
+const SESSION_ID_MAX_ATTEMPTS: usize = 8;
 
 #[derive(Clone, Debug)]
 pub struct SessionConfig {
@@ -29,6 +30,7 @@ pub struct SessionConfig {
     pub max_sessions: usize,
     pub max_places: u64,
     pub max_simulates: u64,
+    pub max_resets: u64,
 }
 
 impl SessionConfig {
@@ -47,6 +49,7 @@ impl SessionConfig {
             max_sessions: max_sessions as usize,
             max_places: env_u64("SANDBOX_MAX_PLACES", 50)?,
             max_simulates: env_u64("SANDBOX_MAX_SIMULATES", 200)?,
+            max_resets: env_u64("SANDBOX_MAX_RESETS", 10)?,
         })
     }
 }
@@ -60,6 +63,19 @@ fn env_u64(key: &str, default: u64) -> Result<u64, String> {
     }
 }
 
+/// 256-bit session identifier from the operating-system CSPRNG.
+///
+/// The identifier is a bearer capability for one in-memory sandbox session, so
+/// it must not be predictable or enumerable. The caller checks for collisions
+/// against the live session map before inserting.
+fn random_session_id() -> Result<String, ApiError> {
+    let mut bytes = [0u8; SESSION_ID_BYTES];
+    getrandom::getrandom(&mut bytes).map_err(|error| {
+        ApiError::internal(format!("secure session id generation failed: {error}"))
+    })?;
+    Ok(format!("s-{}", hex::encode(bytes)))
+}
+
 #[derive(Clone, Debug)]
 pub struct SessionMeta {
     pub id: String,
@@ -69,6 +85,7 @@ pub struct SessionMeta {
     pub ttl: Duration,
     pub max_places: u64,
     pub max_simulates: u64,
+    pub max_resets: u64,
 }
 
 struct SessionHandle {
@@ -104,7 +121,6 @@ pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<String, SessionHandle>>>,
     config: Arc<SessionConfig>,
     artifacts: Arc<ArtifactSet>,
-    next_id: AtomicU64,
 }
 
 impl SessionManager {
@@ -113,7 +129,6 @@ impl SessionManager {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             config: Arc::new(config),
             artifacts,
-            next_id: AtomicU64::new(1),
         }
     }
 
@@ -141,67 +156,86 @@ impl SessionManager {
         build_session(&self.artifacts, Preset::Default).map(|_| ())
     }
 
-    fn next_session_id(&self) -> String {
-        let counter = self.next_id.fetch_add(1, Ordering::Relaxed);
-        format!("s-{:x}-{:x}", unix_nanos(), counter)
-    }
-
     pub async fn create(&self, preset: Preset) -> Result<SessionResponse, ApiError> {
         self.sweep();
-        {
-            let sessions = self.sessions.lock().expect("session map poisoned");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (ready_tx, ready_rx) = oneshot::channel();
+
+        // Reserve the slot and the random identifier atomically. This caps
+        // concurrent setups under load and guarantees identifiers are never
+        // reused for a live session.
+        let meta = {
+            let mut sessions = self.sessions.lock().expect("session map poisoned");
             if sessions.len() >= self.config.max_sessions {
                 return Err(ApiError::too_many_sessions());
             }
-        }
-
-        let id = self.next_session_id();
-        let meta = SessionMeta {
-            id: id.clone(),
-            preset,
-            created_at_unix: unix_now(),
-            ttl_seconds: self.config.ttl_seconds,
-            ttl: self.config.ttl,
-            max_places: self.config.max_places,
-            max_simulates: self.config.max_simulates,
+            let id = {
+                let mut attempts = 0;
+                loop {
+                    let candidate = random_session_id()?;
+                    if !sessions.contains_key(&candidate) {
+                        break candidate;
+                    }
+                    attempts += 1;
+                    if attempts >= SESSION_ID_MAX_ATTEMPTS {
+                        return Err(ApiError::internal("could not allocate a unique session id"));
+                    }
+                }
+            };
+            let meta = SessionMeta {
+                id: id.clone(),
+                preset,
+                created_at_unix: unix_now(),
+                ttl_seconds: self.config.ttl_seconds,
+                ttl: self.config.ttl,
+                max_places: self.config.max_places,
+                max_simulates: self.config.max_simulates,
+                max_resets: self.config.max_resets,
+            };
+            sessions.insert(
+                id,
+                SessionHandle {
+                    tx,
+                    last_active: Arc::new(Mutex::new(Instant::now())),
+                },
+            );
+            meta
         };
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (ready_tx, ready_rx) = oneshot::channel();
+
         let artifacts = Arc::clone(&self.artifacts);
         let worker_meta = meta.clone();
-        thread::Builder::new()
-            .name(format!("tetherline-{id}"))
+        if let Err(error) = thread::Builder::new()
+            .name("tetherline-session".to_string())
             .spawn(move || worker_loop(rx, ready_tx, worker_meta, artifacts))
-            .map_err(|error| ApiError::internal(format!("session thread spawn failed: {error}")))?;
+        {
+            self.remove(&meta.id);
+            return Err(ApiError::internal(format!(
+                "session thread spawn failed: {error}"
+            )));
+        }
 
-        let response = match tokio::time::timeout(SETUP_TIMEOUT, ready_rx).await {
-            Ok(Ok(result)) => result?,
+        let result = match tokio::time::timeout(SETUP_TIMEOUT, ready_rx).await {
+            Ok(Ok(result)) => result,
             Ok(Err(_)) => {
+                self.remove(&meta.id);
                 return Err(ApiError::internal(
                     "session worker exited before reporting readiness",
                 ));
             }
             Err(_) => {
-                let _ = tx.send(Command::Shutdown);
+                self.remove(&meta.id);
                 return Err(ApiError::unavailable(
                     "session creation timed out while loading the LiteSVM fixture",
                 ));
             }
         };
-
-        let mut sessions = self.sessions.lock().expect("session map poisoned");
-        if sessions.len() >= self.config.max_sessions {
-            let _ = tx.send(Command::Shutdown);
-            return Err(ApiError::too_many_sessions());
+        match result {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                self.remove(&meta.id);
+                Err(error)
+            }
         }
-        sessions.insert(
-            id,
-            SessionHandle {
-                tx,
-                last_active: Arc::new(Mutex::new(Instant::now())),
-            },
-        );
-        Ok(response)
     }
 
     pub async fn limits(&self, id: &str) -> Result<LimitsResponse, ApiError> {
@@ -365,6 +399,7 @@ fn worker_loop(
 
     let mut places = 0u64;
     let mut simulations = 0u64;
+    let mut resets = 0u64;
     loop {
         let command = match rx.recv_timeout(meta.ttl) {
             Ok(command) => command,
@@ -431,25 +466,34 @@ fn worker_loop(
                     let _ = respond.send(Err(error));
                 }
             },
-            Command::Reset(respond) => match build_session(&artifacts, meta.preset) {
-                Ok(new_harness) => {
-                    harness = new_harness;
-                    places = 0;
-                    simulations = 0;
-                    let result = snapshot(&mut harness, &meta).map(|snapshot| ResetResponse {
-                        ok: true,
-                        reset: true,
-                        session: snapshot.session,
-                        limits: snapshot.limits,
-                        margin: snapshot.margin,
-                        position: snapshot.position,
-                    });
-                    let _ = respond.send(result);
+            Command::Reset(respond) => {
+                if resets >= meta.max_resets {
+                    let _ = respond.send(Err(ApiError::rate_limited(
+                        "reset limit reached for this session",
+                    )));
+                    continue;
                 }
-                Err(error) => {
-                    let _ = respond.send(Err(error));
+                resets += 1;
+                match build_session(&artifacts, meta.preset) {
+                    Ok(new_harness) => {
+                        harness = new_harness;
+                        // places/simulations deliberately survive reset: resetting
+                        // them would let a client bypass the per-session limits.
+                        let result = snapshot(&mut harness, &meta).map(|snapshot| ResetResponse {
+                            ok: true,
+                            reset: true,
+                            session: snapshot.session,
+                            limits: snapshot.limits,
+                            margin: snapshot.margin,
+                            position: snapshot.position,
+                        });
+                        let _ = respond.send(result);
+                    }
+                    Err(error) => {
+                        let _ = respond.send(Err(error));
+                    }
                 }
-            },
+            }
             Command::Shutdown => break,
         }
     }
@@ -526,9 +570,19 @@ fn unix_now() -> u64 {
         .as_secs()
 }
 
-fn unix_nanos() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos()
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    #[test]
+    fn session_ids_are_256_bit_random_hex() {
+        let mut seen = HashSet::new();
+        for _ in 0..64 {
+            let id = super::random_session_id().expect("csprng must be available");
+            let raw = id.strip_prefix("s-").expect("session id prefix");
+            assert_eq!(raw.len(), super::SESSION_ID_BYTES * 2);
+            assert!(raw.chars().all(|c| c.is_ascii_hexdigit()));
+            assert!(seen.insert(id), "duplicate session identifier");
+        }
+    }
 }

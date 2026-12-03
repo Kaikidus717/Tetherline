@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 axum = "0.8"
 borsh = { workspace = true }
+getrandom = "0.2"
 hex = "0.4"
 litesvm = { workspace = true }
 phoenix-rise-ix = { workspace = true, features = ["solana"] }

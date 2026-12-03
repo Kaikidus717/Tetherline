@@ -19,12 +19,12 @@ phase.
 | **Verifiable build** | `solana-verify 0.5.2` SBPF v3 rebuild matches the deployed program hash (`2b83c80a…`) |
 | **Mainnet** | **Not deployed.** Phoenix is not available in the U.S.; any mainnet deployment must be hosted and run outside the U.S. |
 | **Real-venue tests** | **14/14** LiteSVM tests against the deployed Phoenix Eternal + Hawkeye mainnet binaries |
-| **Sandbox service** | **10/10** HTTP tests against the real Phoenix/Hawkeye/TETHERLINE SBFs; localhost-only, no keys, no RPC ([`docs/SANDBOX.md`](docs/SANDBOX.md)) |
+| **Sandbox service** | **13/13** sandbox tests against the real Phoenix/Hawkeye/TETHERLINE SBFs; localhost-only, no keys, no RPC ([`docs/SANDBOX.md`](docs/SANDBOX.md)) |
 | **SDK / MCP tests** | **30/30** TypeScript tests (22 SDK + 8 MCP) |
 | **Live trading on devnet** | **No** — Phoenix Eternal and Hawkeye are not deployed on devnet, so no trader account, mandate or fill can exist there |
 | **Live app** | **Sandbox backend built** — `sandbox/` serves the judge modes over HTTP; the hosted Next.js terminal is the next phase |
 | **Traction** | **Zero** outside users so far (honest count; no invented usage) |
-| **Audit** | **Unaudited.** Use small amounts. |
+| **Audit** | **Internal security/test audit only** (2026-12-03); no external audit. Use small amounts. |
 | **Safety claims** | None beyond the code: limits apply at execution time. This project never claims "cannot lose funds" or "cannot get liquidated." |
 
 ## The problem
@@ -214,7 +214,8 @@ Implementation path:
 1. **Built:** `sandbox/` is a Rust/Axum service that reuses `tests/tetherline-litesvm` and serves
    `/session`, `/limits`, `/margin`, `/position`, `/simulate`, `/place`, `/pause`, `/resume`,
    `/close`, `/reset` and `/health`. It binds to `127.0.0.1:8787` by default, never fetches from
-   RPC and has no keys. See [`docs/SANDBOX.md`](docs/SANDBOX.md).
+   RPC and has no keys. It has no authentication: public deployment requires an authenticated
+   reverse proxy with per-IP rate limiting. See [`docs/SANDBOX.md`](docs/SANDBOX.md).
 2. Point the Next.js UI at the sandbox by default; judges need no wallet. Reuse
    `@tetherline/sdk` + `@tetherline/mcp` for the API routes and the MCP drawer.
 3. Pre-open one live demo mandate on a demo Phoenix subaccount funded with a small amount. Keep
@@ -267,7 +268,7 @@ export TETHERLINE_PROGRAM_SO="$HOME/tetherline-sbf-target/deploy/tetherline_prog
 export CARGO_TARGET_DIR="$HOME/tetherline-host-target"
 cargo test -p tetherline-litesvm --test backend -- --nocapture --test-threads=1
 
-# 10 sandbox HTTP tests against the same real binaries (no RPC, no keys)
+# 13 sandbox tests against the same real binaries (no RPC, no keys)
 tools/test-sandbox.sh
 # equivalent: cargo test -p tetherline-sandbox --test api -- --test-threads=1
 
@@ -512,7 +513,7 @@ publish the raw counts.
 ## Status and next steps
 
 **Done:** on-chain program, Rust SDK, TypeScript SDK, MCP server, 14-test real-venue LiteSVM
-matrix, **judge-facing sandbox HTTP service with 10 passing LiteSVM tests**, 21 host rule tests,
+matrix, **judge-facing sandbox service with 13 passing sandbox tests**, 21 host rule tests,
 30 TypeScript tests, V1–V7 evidence, **devnet deployment with a solana-verify SBPF v3 rebuild
 match**, and this README.
 

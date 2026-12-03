@@ -69,9 +69,7 @@ fn prepare(h: &mut Harness) {
 
 #[test]
 fn delegated_guard_order_fills_under_limits() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
 
     let pre = h.margin();
@@ -117,9 +115,7 @@ fn delegated_guard_order_fills_under_limits() {
 
 #[test]
 fn wrong_agent_signer_is_rejected() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let before = h.mandate();
     let order = default_order(&h, SideArg::Bid, 5);
@@ -136,9 +132,7 @@ fn wrong_agent_signer_is_rejected() {
 
 #[test]
 fn non_owner_cannot_update_or_close() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let update = UpdateMandateArgs {
         paused: Some(1),
@@ -166,9 +160,7 @@ fn non_owner_cannot_update_or_close() {
 
 #[test]
 fn size_zero_and_corridor_rules_reject_before_cpi() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let before = h.trader_data();
 
@@ -211,9 +203,7 @@ fn size_zero_and_corridor_rules_reject_before_cpi() {
 
 #[test]
 fn pause_expiry_cooldown_and_order_cap_are_enforced() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let order = default_order(&h, SideArg::Bid, 5);
 
@@ -260,9 +250,7 @@ fn pause_expiry_cooldown_and_order_cap_are_enforced() {
 
 #[test]
 fn v4_breaching_order_rolls_back_fill_and_counters() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     let mut open = default_open_args(&h);
     open.max_maintenance_margin_quote_lots = 1;
     h.delegate_to_guard();
@@ -287,9 +275,7 @@ fn v4_breaching_order_rolls_back_fill_and_counters() {
 
 #[test]
 fn risk_reducing_unwind_in_breach_is_accepted_and_increase_rejected() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     expect_ok(
         h.guarded_order(&default_order(&h, SideArg::Bid, 5)),
@@ -329,9 +315,7 @@ fn risk_reducing_unwind_in_breach_is_accepted_and_increase_rejected() {
 
 #[test]
 fn anti_flip_and_net_exposure_guardrails() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     let mut open = default_open_args(&h);
     open.allow_flip = 0;
     open.max_net_exposure_base_lots = 6;
@@ -370,9 +354,7 @@ fn anti_flip_and_net_exposure_guardrails() {
 
 #[test]
 fn close_mandate_revokes_guard_and_closes_account() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let tx = h.close_mandate();
     println!("close CU={}", tx.compute_units_consumed);
@@ -397,9 +379,7 @@ fn close_mandate_revokes_guard_and_closes_account() {
 
 #[test]
 fn wrong_market_and_program_accounts_are_rejected() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let order = default_order(&h, SideArg::Bid, 5);
 
@@ -474,9 +454,7 @@ fn direct_phoenix_bypass_is_rejected() {
     };
     use phoenix_rise_ix::types::{OrderFlags, SelfTradeBehavior, Side};
 
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
 
     let market_order = MarketOrderParams::builder()
@@ -531,9 +509,7 @@ fn direct_phoenix_bypass_is_rejected() {
 
 #[test]
 fn collateral_drop_limit_blocks_fee_heavy_fill_and_rolls_back() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     let mut open = default_open_args(&h);
     open.max_collateral_drop_quote_lots = 1;
     h.delegate_to_guard();
@@ -553,9 +529,7 @@ fn collateral_drop_limit_blocks_fee_heavy_fill_and_rolls_back() {
 
 #[test]
 fn owner_can_rotate_agent() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     let order = default_order(&h, SideArg::Bid, 5);
 
@@ -588,9 +562,7 @@ fn owner_can_rotate_agent() {
 
 #[test]
 fn reduce_only_mode_blocks_increases_and_allows_reductions() {
-    let Some(mut h) = setup() else {
-        return;
-    };
+    let mut h = setup();
     prepare(&mut h);
     expect_ok(
         h.guarded_order(&default_order(&h, SideArg::Bid, 5)),

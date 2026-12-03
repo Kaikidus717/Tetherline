@@ -18,24 +18,25 @@ fn test_config() -> SessionConfig {
         max_sessions: 8,
         max_places: 20,
         max_simulates: 20,
+        max_resets: 5,
     }
 }
 
-fn test_app_with(config: SessionConfig) -> Option<Router> {
-    let artifacts = match ArtifactSet::resolve() {
-        Ok(artifacts) => artifacts,
-        Err(error) => {
-            eprintln!("skipping sandbox test: {error}");
-            return None;
-        }
-    };
-    Some(router(Arc::new(SessionManager::new(
-        config,
-        Arc::new(artifacts),
-    ))))
+/// Build the test router, failing loudly when any required artifact is missing.
+///
+/// These tests never skip: a missing Phoenix Eternal, Ember, Hawkeye or
+/// TETHERLINE binary must fail the run so the regression matrix cannot appear
+/// green without exercising the real programs.
+fn test_app_with(config: SessionConfig) -> Router {
+    let artifacts = ArtifactSet::resolve().unwrap_or_else(|error| {
+        panic!(
+            "sandbox tests require Phoenix Eternal, Ember, Hawkeye and TETHERLINE artifacts: {error}"
+        )
+    });
+    router(Arc::new(SessionManager::new(config, Arc::new(artifacts))))
 }
 
-fn test_app() -> Option<Router> {
+fn test_app() -> Router {
     test_app_with(test_config())
 }
 
@@ -94,11 +95,33 @@ fn order_body(session: &Value, size: u64) -> Value {
     })
 }
 
+fn assert_session_id_format(session_id: &str) {
+    let raw = session_id.strip_prefix("s-").expect("s- prefix");
+    assert_eq!(raw.len(), 64, "expected 256 bits of entropy");
+    assert!(
+        raw.chars().all(|c| c.is_ascii_hexdigit()),
+        "session id must be lowercase hex: {session_id}"
+    );
+}
+
+fn assert_no_fixture_secrets(value: &Value) {
+    let text = value.to_string();
+    assert!(
+        !text.contains("tetherline-agent"),
+        "fixture agent seed leaked: {text}"
+    );
+    assert!(
+        !text.contains("keypair_base_seed"),
+        "fixture seed field leaked: {text}"
+    );
+}
+
 #[tokio::test]
 async fn creates_an_isolated_session() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, value) = create_session(&app, "default").await;
-    assert!(!session_id.is_empty());
+    assert_session_id_format(&session_id);
+    assert_no_fixture_secrets(&value);
     assert_eq!(value["session"]["execution"]["mode"], "litesvm");
     assert_eq!(value["session"]["execution"]["live"], false);
     assert_eq!(value["limits"]["mandate"]["paused"], false);
@@ -111,7 +134,7 @@ async fn creates_an_isolated_session() {
 
 #[tokio::test]
 async fn compliant_order_produces_a_real_fill() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, session) = create_session(&app, "default").await;
     let (status, value) = call(
         &app,
@@ -137,6 +160,7 @@ async fn compliant_order_produces_a_real_fill() {
     assert_eq!(value["state"]["ordersUsedAfter"], "1");
     assert_eq!(value["state"]["lastOrderSlotBefore"], "0");
     assert_ne!(value["state"]["lastOrderSlotAfter"], "0");
+    assert_no_fixture_secrets(&value);
 
     let (status, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -150,7 +174,7 @@ async fn compliant_order_produces_a_real_fill() {
 
 #[tokio::test]
 async fn risk_breach_order_rolls_back_atomically() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, session) = create_session(&app, "risk_breach").await;
 
     // A readonly run of the same post-CPI breach must not be reported as an
@@ -216,7 +240,7 @@ async fn risk_breach_order_rolls_back_atomically() {
 
 #[tokio::test]
 async fn simulate_is_read_only_and_previews_post_state() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, session) = create_session(&app, "default").await;
 
     let (status, value) = call(
@@ -277,7 +301,7 @@ async fn simulate_is_read_only_and_previews_post_state() {
 
 #[tokio::test]
 async fn pause_blocks_orders_and_resume_restores_them() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, session) = create_session(&app, "default").await;
 
     let (status, paused) = call(&app, Method::POST, "/pause", Some(&session_id), None).await;
@@ -325,7 +349,7 @@ async fn pause_blocks_orders_and_resume_restores_them() {
 
 #[tokio::test]
 async fn reset_restores_a_clean_session() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, session) = create_session(&app, "default").await;
 
     let (status, placed) = call(
@@ -363,7 +387,7 @@ async fn reset_restores_a_clean_session() {
 
 #[tokio::test]
 async fn close_ends_the_session() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (session_id, _session) = create_session(&app, "default").await;
 
     let (status, closed) = call(&app, Method::POST, "/close", Some(&session_id), None).await;
@@ -379,7 +403,7 @@ async fn close_ends_the_session() {
 
 #[tokio::test]
 async fn rejects_invalid_orders_and_unknown_sessions() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
 
     let (status, missing) = call(&app, Method::GET, "/limits", None, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -431,11 +455,10 @@ async fn enforces_per_session_rate_limits() {
     let config = SessionConfig {
         max_places: 1,
         max_simulates: 1,
+        max_resets: 2,
         ..test_config()
     };
-    let Some(app) = test_app_with(config) else {
-        return;
-    };
+    let app = test_app_with(config);
     let (session_id, session) = create_session(&app, "default").await;
 
     let (status, first) = call(
@@ -447,6 +470,20 @@ async fn enforces_per_session_rate_limits() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "first simulate: {first}");
+    let (status, limited) = call(
+        &app,
+        Method::POST,
+        "/simulate",
+        Some(&session_id),
+        Some(order_body(&session, 5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited["error"]["code"], "rate_limited");
+
+    // A reset must not restore the simulation budget.
+    let (status, reset) = call(&app, Method::POST, "/reset", Some(&session_id), None).await;
+    assert_eq!(status, StatusCode::OK, "first reset: {reset}");
     let (status, limited) = call(
         &app,
         Method::POST,
@@ -477,13 +514,35 @@ async fn enforces_per_session_rate_limits() {
     .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited["error"]["code"], "rate_limited");
+
+    // A reset must not restore the place budget either.
+    let (status, reset) = call(&app, Method::POST, "/reset", Some(&session_id), None).await;
+    assert_eq!(status, StatusCode::OK, "second reset: {reset}");
+    let (status, limited) = call(
+        &app,
+        Method::POST,
+        "/place",
+        Some(&session_id),
+        Some(order_body(&session, 5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited["error"]["code"], "rate_limited");
+
+    // Reset itself is capped so it cannot be used as a rebuild loop.
+    let (status, limited) = call(&app, Method::POST, "/reset", Some(&session_id), None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited["error"]["code"], "rate_limited");
 }
 
 #[tokio::test]
 async fn sessions_do_not_share_state() {
-    let Some(app) = test_app() else { return };
+    let app = test_app();
     let (first, first_session) = create_session(&app, "default").await;
     let (second, _second_session) = create_session(&app, "default").await;
+    assert_ne!(first, second, "session ids must be unique");
+    assert_session_id_format(&first);
+    assert_session_id_format(&second);
 
     let (status, placed) = call(
         &app,
@@ -506,4 +565,99 @@ async fn sessions_do_not_share_state() {
     let (status, second_position) = call(&app, Method::GET, "/position", Some(&second), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(second_position["position"]["baseLots"], "0");
+}
+
+#[tokio::test]
+async fn sessions_are_isolated_under_concurrent_requests() {
+    let app = test_app();
+    let (first, first_session) = create_session(&app, "default").await;
+    let (second, second_session) = create_session(&app, "default").await;
+
+    let (first_result, second_result) = tokio::join!(
+        call(
+            &app,
+            Method::POST,
+            "/place",
+            Some(&first),
+            Some(order_body(&first_session, 5))
+        ),
+        call(
+            &app,
+            Method::POST,
+            "/place",
+            Some(&second),
+            Some(order_body(&second_session, 5))
+        ),
+    );
+    assert_eq!(
+        first_result.0,
+        StatusCode::OK,
+        "first concurrent place: {}",
+        first_result.1
+    );
+    assert_eq!(
+        second_result.0,
+        StatusCode::OK,
+        "second concurrent place: {}",
+        second_result.1
+    );
+    assert_eq!(first_result.1["accepted"], true);
+    assert_eq!(second_result.1["accepted"], true);
+    assert_eq!(first_result.1["state"]["ordersUsedAfter"], "1");
+    assert_eq!(second_result.1["state"]["ordersUsedAfter"], "1");
+
+    let (status, first_position) = call(&app, Method::GET, "/position", Some(&first), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first_position["position"]["baseLots"], "5");
+    let (status, second_position) = call(&app, Method::GET, "/position", Some(&second), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(second_position["position"]["baseLots"], "5");
+}
+
+#[tokio::test]
+async fn concurrent_session_creation_respects_capacity() {
+    let config = SessionConfig {
+        max_sessions: 1,
+        ..test_config()
+    };
+    let app = test_app_with(config);
+    let body = json!({ "preset": "default" });
+    let (first, second, third) = tokio::join!(
+        call(&app, Method::POST, "/session", None, Some(body.clone())),
+        call(&app, Method::POST, "/session", None, Some(body.clone())),
+        call(&app, Method::POST, "/session", None, Some(body.clone())),
+    );
+    let statuses = [first.0, second.0, third.0];
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::OK)
+            .count(),
+        1,
+        "exactly one concurrent create may win: {statuses:?}"
+    );
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::TOO_MANY_REQUESTS)
+            .count(),
+        2,
+        "the other creates must be rate-limited: {statuses:?}"
+    );
+}
+
+#[test]
+fn non_loopback_binding_is_refused_by_default() {
+    use std::net::SocketAddr;
+
+    let loopback: SocketAddr = "127.0.0.1:8787".parse().unwrap();
+    let ipv6_loopback: SocketAddr = "[::1]:8787".parse().unwrap();
+    let public: SocketAddr = "0.0.0.0:8787".parse().unwrap();
+
+    assert!(tetherline_sandbox::validate_bind(loopback, false).is_ok());
+    assert!(tetherline_sandbox::validate_bind(ipv6_loopback, false).is_ok());
+    let error = tetherline_sandbox::validate_bind(public, false)
+        .expect_err("a non-loopback bind must be refused without opt-in");
+    assert!(error.contains("refusing non-loopback"));
+    assert!(tetherline_sandbox::validate_bind(public, true).is_ok());
 }
