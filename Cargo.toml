@@ -1,0 +1,36 @@
+[workspace]
+members = [
+    "interface",
+    "programs/tetherline",
+    "sdk",
+    "tests/tetherline-litesvm",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89.0"
+
+[workspace.dependencies]
+borsh = { version = "1.7", features = ["derive"] }
+litesvm = "=0.16.0"
+phoenix-rise = { version = "0.14.0", default-features = false }
+phoenix-rise-ix = { version = "0.14.0", default-features = false }
+phoenix-rise-litesvm-test = "0.14.0"
+pinocchio = "0.9.3"
+pinocchio-pubkey = "0.3.0"
+solana-compute-budget-interface = "3.0"
+solana-instruction = { version = "3.4", default-features = false, features = ["std"] }
+solana-instruction-error = "2.4"
+solana-pubkey = { version = ">=3.0.0, <5", features = ["borsh", "curve25519"] }
+solana-transaction-error = "3.3"
+
+[workspace.metadata.cli]
+# Used by `solana-verify build` to select the matching build image.
+solana = "4.3.0"
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1

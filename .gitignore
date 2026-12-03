@@ -1,0 +1,34 @@
+# Secrets and local deploy keys - never commit
+.keys/
+*.key
+*.pem
+id.json
+*keypair*.json
+.env
+.env.*
+!.env.example
+.tetherline-audit.jsonl
+*.secret
+*.secrets
+
+# Build outputs / dependency caches
+target/
+**/target/
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.so
+pnpm-debug.log*
+
+# Logs / OS noise
+*.log
+nohup.out
+.DS_Store
+Thumbs.db
+
+# Local Solana validator ledger
+test-ledger/
+
+# Hosting
+.vercel/

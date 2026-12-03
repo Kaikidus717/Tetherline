@@ -1,0 +1,22 @@
+[package]
+name = "tetherline-program"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+
+[lib]
+crate-type = ["cdylib"]
+name = "tetherline_program"
+test = false
+
+[dependencies]
+borsh = { workspace = true }
+phoenix-rise = { workspace = true, features = ["cpi"] }
+pinocchio = { workspace = true }
+pinocchio-pubkey = { workspace = true }
+solana-pubkey = { workspace = true }
+tetherline-interface = { path = "../../interface" }
+
+[lints.rust.unexpected_cfgs]
+check-cfg = ['cfg(target_os, values("solana"))']
+level = "allow"

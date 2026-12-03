@@ -1,0 +1,18 @@
+{
+  "name": "tetherline",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "workspaces": ["ts", "mcp"],
+  "scripts": {
+    "build": "corepack pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "corepack pnpm -r --workspace-concurrency=1 typecheck",
+    "test": "corepack pnpm -r --workspace-concurrency=1 test",
+    "check": "corepack pnpm build && corepack pnpm typecheck && corepack pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}
