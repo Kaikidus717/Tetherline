@@ -1,12 +1,18 @@
 name: ci
+
 on:
   push:
-    branches: [main]
+    branches: [main, fix/reliability-and-judge-readiness]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -14,27 +20,39 @@ jobs:
           components: rustfmt
       - name: Format check (sandbox crate)
         run: cargo fmt -p tetherline-sandbox -- --check
-      - name: Sandbox unit tests (provenance, outcome reporting, session)
+      - name: Verify the four pinned SBF artifact hashes
+        run: |
+          sha256sum --check --strict - <<'EOF'
+          2775913b70d0d56b91cb5686012410e67f3953cf893bc1c31430c38a537e7d1f  sandbox/artifacts/tetherline_program.so
+          302004ae6d89b08f905ecda265d3fca77ed43ab30475396c150b3b70b91162f4  sandbox/artifacts/phoenix_eternal-mainnet.so
+          cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0  sandbox/artifacts/phoenix_ember_program-mainnet.so
+          20ce7b3580d8ead7000778c7f1622c9d1e4df0525e68b39bb34ff6822795dd84  sandbox/artifacts/phoenix_hawkeye-mainnet.so
+          EOF
+      - name: Sandbox unit tests (auth, provenance, idempotency, outcome reporting)
         run: cargo test -p tetherline-sandbox --lib
-      - name: Sandbox API tests against real SBFs (committed, hash-pinned artifacts)
+      - name: Sandbox API tests incl. auth, CORS, rate limit and idempotency
         env:
           TETHERLINE_PROGRAM_SO: ${{ github.workspace }}/sandbox/artifacts/tetherline_program.so
           RISE_SDK_LOCALNET_ETERNAL_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_eternal-mainnet.so
           RISE_SDK_LOCALNET_EMBER_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_ember_program-mainnet.so
           RISE_SDK_LOCALNET_HAWKEYE_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_hawkeye-mainnet.so
         run: cargo test -p tetherline-sandbox --test api -- --test-threads=1
-      # The 14-test `tetherline-litesvm` backend matrix additionally requires the
-      # Solana SBF toolchain (cargo-build-sbf) to rebuild tetherline_program.so.
-      # It is documented as a required local step in the README rather than being
-      # silently skipped here.
+      - name: 14-test LiteSVM backend matrix against real venue binaries
+        env:
+          TETHERLINE_PROGRAM_SO: ${{ github.workspace }}/sandbox/artifacts/tetherline_program.so
+          RISE_SDK_LOCALNET_ETERNAL_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_eternal-mainnet.so
+          RISE_SDK_LOCALNET_EMBER_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_ember_program-mainnet.so
+          RISE_SDK_LOCALNET_HAWKEYE_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_hawkeye-mainnet.so
+        run: cargo test -p tetherline-litesvm --test backend -- --test-threads=1
 
-  typescript-web:
+  typescript:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -42,9 +60,62 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Web typecheck
         run: pnpm --dir web typecheck
-      - name: Web unit tests
+      - name: Web unit tests (readiness gate, proxy auth, idempotency)
         run: pnpm --dir web test
       - name: Web production build
         run: pnpm --dir web build
-      - name: MCP sandbox adapter typecheck + build
-        run: pnpm --dir mcp typecheck:sandbox && pnpm --dir mcp build:sandbox
+      - name: MCP typecheck (both servers)
+        run: pnpm --dir mcp typecheck && pnpm --dir mcp typecheck:sandbox
+      - name: MCP build (sandbox adapter for E2E)
+        run: pnpm --dir mcp build:sandbox
+      - name: MCP unit tests
+        run: pnpm --dir mcp test
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [rust, typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - name: Build the sandbox service
+        run: cargo build -p tetherline-sandbox
+      - name: Build the MCP sandbox adapter
+        run: pnpm --dir mcp build:sandbox
+      - name: Start the sandbox with pinned artifacts (loopback dev mode)
+        run: |
+          TETHERLINE_PROGRAM_SO="$PWD/sandbox/artifacts/tetherline_program.so" \
+          RISE_SDK_LOCALNET_ETERNAL_SO="$PWD/sandbox/artifacts/phoenix_eternal-mainnet.so" \
+          RISE_SDK_LOCALNET_EMBER_SO="$PWD/sandbox/artifacts/phoenix_ember_program-mainnet.so" \
+          RISE_SDK_LOCALNET_HAWKEYE_SO="$PWD/sandbox/artifacts/phoenix_hawkeye-mainnet.so" \
+          SANDBOX_BIND=127.0.0.1:8787 \
+          nohup ./target/debug/tetherline-sandbox > /tmp/sandbox.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8787/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "sandbox did not become healthy"; cat /tmp/sandbox.log; exit 1
+      - name: Live authentication verification (startup refusal, 401, bearer, public health)
+        run: bash tools/verify-auth.sh
+      - name: MCP smoke against the live sandbox
+        env:
+          TETHERLINE_SANDBOX_URL: http://127.0.0.1:8787
+        run: node mcp/tests/sandbox-smoke.mjs
+      - name: Frontend-session to independent-MCP attach E2E
+        env:
+          TETHERLINE_SANDBOX_URL: http://127.0.0.1:8787
+        run: node mcp/tests/attach-e2e.mjs
+      - name: Install Playwright Chromium
+        run: pnpm --dir web exec playwright install --with-deps chromium
+      - name: Playwright judge flow against the real sandbox via the Next proxy
+        env:
+          SANDBOX_API_URL: http://127.0.0.1:8787
+        run: pnpm --dir web exec playwright test

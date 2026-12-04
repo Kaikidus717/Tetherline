@@ -34,7 +34,7 @@ verified 14/14 end-to-end **through the hosted app**:
       "args": ["/absolute/path/to/Tetherline/mcp/dist/sandbox/index.js"],
       "env": {
         "TETHERLINE_SANDBOX_URL": "https://tetherline.vercel.app/api/sandbox",
-        "TETHERLINE_SANDBOX_TIMEOUT_MS": "180000",
+        "TETHERLINE_SANDBOX_TIMEOUT_MS": "55000",
         "TETHERLINE_SESSION_ID": "<session id copied from the terminal status menu>"
       }
     }
@@ -55,6 +55,12 @@ No session id? The agent can call `create_session` itself. Build the adapter onc
 `sandbox_health` · `create_session` · `attach_session` · `current_session` · `get_limits` ·
 `get_margin` · `get_position` · `simulate_order` · `execute_order` · `pause_agent` ·
 `resume_agent` · `close_session` · `reset_sandbox`
+
+`execute_order` requires a stable `operationId` (8–128 characters) generated once per intended
+order. Retries and reconciliations must reuse the same value: the sandbox stores the authoritative
+result against it and replays it instead of committing a second order. Reusing an id with a
+different payload returns `409 idempotency_conflict`. The adapter never mints a fresh id for a
+retry of an existing intended order.
 
 Every session tool accepts an optional `sessionId` override. Errors are structured:
 `{ ok: false, error: { code, message } }`.
@@ -99,9 +105,10 @@ ticks · 100 orders · no cooldown.
 | Suite | Result |
 |---|---|
 | Real-venue LiteSVM matrix (Phoenix + Hawkeye binaries) | **14/14** |
-| Sandbox API (real SBFs, sessions, rollback) | **13/13** |
-| **Hosted MCP adapter smoke (through the deployed stack)** | **14/14** |
-| Web Vitest + Playwright capture (desktop + 390px, per-route overflow) | **19/19**, 15 screenshots clean |
+| Sandbox API (real SBFs, auth, CORS, rate limits, idempotency) | **28/28** |
+| **Hosted MCP adapter smoke (through the deployed stack)** | **17/17** |
+| Frontend-session → independent MCP attach E2E | **26/26** |
+| Web Vitest (readiness, proxy auth, operation ids) + Playwright E2E | **39/39**, **2/2** |
 | SDK + RPC MCP TypeScript tests | **30/30** |
 | Devnet deployment | verifiable SBPF v3 build, byte-for-byte hash match |
 
@@ -123,7 +130,23 @@ reports `executionReady: false` and the sandbox refuses session creation (503) u
 verifies.
 
 Free-tier realities: cold starts after idle (~50 s), sessions live in memory (a restart clears
-them), one instance. The sandbox has no auth of its own — the Vercel proxy is the intended path.
+them), one instance. The sandbox now requires a server-to-server bearer secret on every route
+except `/health`: set `SANDBOX_AUTH_TOKEN` identically on Render and on Vercel (server-only, never
+`NEXT_PUBLIC_*`). The proxy injects it; browsers never see it. Rate limits are per-process fixed
+windows (6 session creates / 30 commits / 60 simulations / 10 resets per client per minute by
+default) with structured `429` + `Retry-After`. CORS is an explicit allowlist
+(`SANDBOX_ALLOWED_ORIGINS`) with no wildcard.
+
+Commit safety: `POST /place` requires an `Idempotency-Key`. The frontend generates one operation
+id per intended order, keeps it while the outcome is pending, and reconciles with it after a
+timeout ("Outcome unknown — reconciling"). The sandbox stores the authoritative committed/rejected
+result in a bounded per-session ledger, so a lost response cannot cause a duplicate order. The
+ledger is in-memory and dies with the session; a restart is reported as an expired session, not
+replayed.
+
+Timeouts: browser 65 s, Vercel function 60 s (upstream fetch 58 s), MCP 55 s by default, Rust
+120 s per setup/response. A cold Render start (~50 s) is handled by waiting for `/health` before
+enabling any mutating action.
 
 ## Self-host (developers)
 
@@ -137,19 +160,22 @@ cargo build-sbf --manifest-path programs/tetherline/Cargo.toml
 export TETHERLINE_PROGRAM_SO="$PWD/target/deploy/tetherline_program.so"
 cargo test -p tetherline-litesvm --test backend -- --test-threads=1   # 14 real-venue tests
 
-tools/test-sandbox.sh        # 13 sandbox API tests
+tools/test-sandbox.sh        # 28 sandbox API tests (incl. auth, CORS, rate limit, idempotency)
+bash tools/verify-auth.sh    # live bearer-auth and public-bind refusal checks
 tools/sandbox.sh             # run the sandbox service (binds loopback by default)
 
 corepack pnpm install
 corepack pnpm --dir mcp build:sandbox
-node mcp/tests/sandbox-smoke.mjs                                      # 14/14 lifecycle checks
+node mcp/tests/sandbox-smoke.mjs                                      # 17/17 lifecycle checks
+node mcp/tests/attach-e2e.mjs                                         # 26/26 attach/rollback checks
 corepack pnpm --dir web dev                                           # terminal
 ```
 
 Sandbox configuration: `SANDBOX_BIND` (defaults to loopback; a non-loopback bind requires
-`SANDBOX_ALLOW_PUBLIC_BIND=1`), `SANDBOX_MAX_SESSIONS`, `SANDBOX_SESSION_TTL_SECS`,
-`SANDBOX_MAX_{PLACES,SIMULATES,RESETS}`. Artifact paths: `TETHERLINE_PROGRAM_SO` and
-`RISE_SDK_LOCALNET_{ETERNAL,EMBER,HAWKEYE}_SO`.
+`SANDBOX_ALLOW_PUBLIC_BIND=1` and `SANDBOX_AUTH_TOKEN`), `SANDBOX_ALLOWED_ORIGINS`,
+`SANDBOX_RATE_{CREATE,SIMULATE,PLACE,RESET}_PER_MIN`, `SANDBOX_IDEMPOTENCY_CAPACITY`,
+`SANDBOX_MAX_SESSIONS`, `SANDBOX_SESSION_TTL_SECS`, `SANDBOX_MAX_{PLACES,SIMULATES,RESETS}`.
+Artifact paths: `TETHERLINE_PROGRAM_SO` and `RISE_SDK_LOCALNET_{ETERNAL,EMBER,HAWKEYE}_SO`.
 
 Deploy your own: the root `Dockerfile` builds the sandbox for Render (or any Docker host;
 `render.yaml` is a Blueprint), and the terminal deploys to Vercel with `SANDBOX_API_URL` set to

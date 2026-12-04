@@ -159,3 +159,56 @@ Do not run this from the U.S., and do not deploy unaudited code with meaningful 
   `.keys/tetherline-keypair.json` (gitignored). For any mainnet deploy, move authority to a
   multisig or revoke it after the final deploy.
 - **No audit.** Unaudited code; devnet only.
+
+## Sandbox service configuration (2026-12-04 reliability pass)
+
+No production deployment was performed in this pass, and no production environment variable was
+changed. The code now requires server-to-server authentication for every sandbox route except
+`GET /health`; activating it is an owner action.
+
+### Render (sandbox service)
+
+| Variable | Value | Notes |
+|---|---|---|
+| `SANDBOX_AUTH_TOKEN` | **required secret** | generate once (e.g. `openssl rand -hex 32`); never commit it |
+| `SANDBOX_ALLOW_PUBLIC_BIND` | `1` | already set by the Dockerfile/Blueprint |
+| `SANDBOX_ALLOWED_ORIGINS` | unset | browser traffic uses the same-origin Vercel proxy |
+| `SANDBOX_RATE_CREATE_PER_MIN` | `6` (default) | per client, per process, fixed 60 s window |
+| `SANDBOX_RATE_PLACE_PER_MIN` | `30` (default) | per client, per process |
+| `SANDBOX_RATE_SIMULATE_PER_MIN` | `60` (default) | per client, per process |
+| `SANDBOX_RATE_RESET_PER_MIN` | `10` (default) | per client, per process |
+| `SANDBOX_IDEMPOTENCY_CAPACITY` | `256` (default) | bounded per-session operation ledger |
+
+With `SANDBOX_ALLOW_PUBLIC_BIND=1`, startup now **fails closed** if `SANDBOX_AUTH_TOKEN` is absent.
+Configure the secret in the Render dashboard (or a Blueprint secret) before deploying this branch.
+`render.yaml` declares it with `sync: false`, so its value is never stored in Git.
+
+### Vercel (next server)
+
+| Variable | Value | Notes |
+|---|---|---|
+| `SANDBOX_API_URL` | `https://<render-service>` | unchanged |
+| `SANDBOX_AUTH_TOKEN` | same secret as Render | **server-only**; never `NEXT_PUBLIC_*` |
+
+The Next route `web/app/api/sandbox/[...path]/route.ts` reads the token at request time, injects
+`Authorization: Bearer <token>` upstream, and never forwards a browser-supplied authorization
+header. The token does not appear in client bundles (verified by grepping `.next/static`).
+
+### Behaviour after a Render restart
+
+Sessions, their idempotency ledgers, and the in-process rate-limit counters are in memory and are
+lost together. A client that retries an old session id receives `session_not_found` /
+`session_expired`; it is never silently recreated and replayed. Callers must start a new session
+and mint new operation ids for new orders.
+
+### Verification before/after deployment
+
+```bash
+# local, no deployment required
+cargo test -p tetherline-sandbox --lib
+cargo test -p tetherline-sandbox --test api -- --test-threads=1
+bash tools/verify-auth.sh
+```
+
+After the owner sets the secret and deploys, `GET /health` must remain public, while
+`POST /session` without the bearer token must return `401`.

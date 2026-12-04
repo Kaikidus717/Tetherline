@@ -17,7 +17,7 @@ export default defineConfig({
     video: "off",
   },
   webServer: {
-    command: "corepack pnpm dev",
+    command: "pnpm dev",
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

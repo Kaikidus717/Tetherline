@@ -1,7 +1,6 @@
 # TETHERLINE sandbox service
 
-Status: **implemented and tested locally** (`sandbox/`). The Next.js terminal is not built yet;
-this document covers the judge-facing LiteSVM HTTP service that it will call.
+Status: **implemented, deployed and tested** (`sandbox/`). This document covers the judge-facing LiteSVM HTTP service, its authentication/rate-limit boundary, the idempotent commit contract and the execution-safety guarantees the Next.js terminal and MCP adapter rely on.
 
 The sandbox runs the real TETHERLINE SBF, the deployed Phoenix Eternal/Ember/Hawkeye binaries and
 the official `phoenix-rise-litesvm-test` fixture inside one LiteSVM VM per session. It never
@@ -87,7 +86,7 @@ All session-scoped routes require the `x-session-id` header returned by `POST /s
 | `GET /margin` | Hawkeye `ViewMargin` snapshot |
 | `GET /position[?assetId=N]` | Hawkeye `ViewMarginForAsset` snapshot |
 | `POST /simulate` | read-only preview of one `guarded_order` |
-| `POST /place` | execute one `guarded_order` and commit state |
+| `POST /place` | execute one `guarded_order` and commit state; requires `Idempotency-Key` |
 | `POST /pause`, `POST /resume` | owner `update_mandate` with `paused=1/0` |
 | `POST /close` | owner `close_mandate`; the session is then removed |
 | `POST /reset` | rebuild the VM from the fixture, same session id |
@@ -150,6 +149,113 @@ A rejected order also returns `refusal` (`code`, `name`, `rule`, `actual`, `limi
 and the raw `TETHERLINE_*` logs. Pre-CPI refusals (size, corridor, pause, expiry) and post-CPI
 refusals (maintenance cap, collateral drop, free-collateral floor, net exposure) use the same shape.
 
+### Idempotent commits (`Idempotency-Key`)
+
+A committing request can succeed while its HTTP response is lost. `/place` therefore **requires**
+an `Idempotency-Key` header carrying one stable operation id per intended order (8-128 printable
+ASCII characters; the frontend and MCP adapter generate a UUID once per order).
+
+Each session owns an in-memory operation ledger:
+
+1. The first submission with an id reserves it (state `pending`) before execution.
+2. The authoritative result — committed or rejected — is stored against the id. Retrying the same
+   id with the same normalized order returns that stored response verbatim, without executing and
+   without consuming the per-session place budget.
+3. Reusing an id with a different order payload returns `409 idempotency_conflict`.
+4. Duplicate requests with the same id cannot execute twice: commands are serialized by the
+   session worker, and a `pending` id returns `409 operation_in_progress` rather than guessing.
+5. Simulation never touches the ledger.
+6. `/reset` clears the ledger because the VM is rebuilt; the place/simulate budgets deliberately
+   survive the reset.
+7. `/close` (or TTL expiry, or a Render restart) destroys the session and its ledger together.
+8. Retention is bounded by `SANDBOX_IDEMPOTENCY_CAPACITY` (default 256 entries per session, oldest
+   evicted first). Do not reuse an operation id beyond that window.
+
+This is exactly-once **within one live session**. It is not durable exactly-once across process
+restarts: after a restart the session id is unknown and is reported as `session_not_found` /
+`session_expired`, never silently recreated and replayed.
+
+Tests: `mod idempotency` in `sandbox/tests/api.rs` covers first execution, replay after a lost
+response (`ordersUsed` increases exactly once), concurrent duplicates, conflicting payloads,
+rejected rollback replay, simulation isolation, bounded eviction, reset clearing and expired
+sessions.
+
+
+## Authentication, rate limiting and CORS
+
+The Render service is publicly reachable; the Vercel proxy is not an authentication boundary on
+its own. Both sides therefore share a server-only secret, `SANDBOX_AUTH_TOKEN`:
+
+- Rust: every route except `GET /health` and CORS preflights requires
+  `Authorization: Bearer <SANDBOX_AUTH_TOKEN>`. Comparison is constant-time; missing/malformed/
+  wrong credentials return `401 {"error":{"code":"unauthorized"}}` without echoing the supplied
+  value. `/health` stays public, read-only and limited to readiness/diagnosis data.
+- Startup: a non-loopback bind requires `SANDBOX_ALLOW_PUBLIC_BIND=1` **and** a configured token.
+  A public bind without the token refuses to start. Loopback development may run without it and
+  logs a development-only warning.
+- Vercel: `web/app/api/sandbox/[...path]/route.ts` reads `SANDBOX_AUTH_TOKEN` only on the server,
+  injects the bearer header on every upstream request, never forwards a browser-supplied
+  `authorization` header, and fails safely (`503 sandbox_auth_unconfigured`) for non-health calls
+  when the secret is absent while pointing at a non-loopback sandbox. The secret is never sent to
+  the browser and never appears in API responses or logs.
+
+Rate limiting is a fixed one-minute window, applied after authentication, per client and per class:
+`SANDBOX_RATE_CREATE_PER_MIN` (default 6 sessions), `SANDBOX_RATE_SIMULATE_PER_MIN` (60),
+`SANDBOX_RATE_PLACE_PER_MIN` (30) and `SANDBOX_RATE_RESET_PER_MIN` (10). Exceeding a limit returns
+`429 rate_limited` with `Retry-After: 60`. The per-session budgets (`SANDBOX_MAX_*`) still apply on
+top and survive `/reset`.
+
+Client identity: the Vercel proxy derives the address from `x-vercel-forwarded-for`, then
+`x-real-ip`, then the last hop of `x-forwarded-for`, and rewrites `x-forwarded-for` upstream. Rust
+trusts that header only after service authentication succeeded; direct unauthenticated callers are
+keyed by their socket peer address instead.
+
+**Actual guarantee:** these counters live in one process. They protect a single Render instance
+from a single client; they are **not** distributed or shared across instances, and a process
+restart resets them. Volumetric/DoS protection and multi-instance quotas require hosting-level
+controls or shared storage (for example Redis) that this repository does not provision.
+
+CORS: the permissive layer has been removed. If `SANDBOX_ALLOWED_ORIGINS` is set (comma-separated),
+exactly those origins are allowed for `GET`/`POST` with the content-type, authorization,
+`x-session-id` and `idempotency-key` headers. Unset means no CORS headers at all; browser traffic
+is same-origin through the Vercel proxy, so production does not need CORS.
+
+Tests: `mod security` in `sandbox/tests/api.rs` (no token, wrong token, valid token, public
+health, 429 + Retry-After, allowed/rejected origins) plus the live
+`tools/verify-auth.sh` script (public-bind refusal, authenticated and unauthenticated requests,
+place without an idempotency key).
+
+
+## Timeouts and cold starts
+
+| Layer | Limit | Notes |
+|---|---|---|
+| Browser (`web/lib/api/client.ts`) | 65 s | longer than the proxy so the browser receives its structured error |
+| Vercel route (`maxDuration`) | 60 s | Hobby-plan maximum |
+| Vercel upstream fetch | 58 s | leaves headroom for the proxy's own error response |
+| MCP adapter | `TETHERLINE_SANDBOX_TIMEOUT_MS`, default 55 s | configurable; raise it for a cold hosted sandbox |
+| Rust session setup / response | 120 s each | server-side; the sandbox keeps a committed operation authoritative even if the HTTP caller aborts |
+
+Render free tier cold start is ~50 s. The UI polls `GET /health`; while it is loading or failing,
+session creation and execution stay disabled and the copy says the sandbox may be starting. Health
+GETs are safe to retry. Mutating requests are never automatically retried: a timeout on `/place`
+leaves the operation outcome unknown, and the frontend shows "Outcome unknown — reconciling" with
+a Reconcile action that reuses the original operation id. A browser abort does not cancel the
+server-side execution; reconciliation is the only safe recovery.
+
+## Startup and memory behavior
+
+- Startup resolves and hashes the four artifacts, then builds exactly one probe VM when provenance
+  is valid, then binds. A degraded process skips the probe and serves diagnosis-only `/health`.
+- Each session owns one OS thread and one LiteSVM harness. `/reset` builds a replacement harness
+  before dropping the old one, so peak memory briefly covers two harnesses for that session. This
+  is deliberate: if the rebuild fails, the session keeps the previously working VM. It was not
+  changed in this pass because a safe in-place rebuild would risk the demo; it is documented here
+  instead of being optimized speculatively.
+- Session/thread state is in-memory only. A Render restart destroys sessions, their operation
+  ledgers and all rate-limit counters.
+
+
 ## Running
 
 ```bash
@@ -171,7 +277,14 @@ Environment:
 | Variable | Default | Meaning |
 |---|---|---|
 | `SANDBOX_BIND` | `127.0.0.1:8787` | listen address; non-loopback is refused unless explicitly allowed |
-| `SANDBOX_ALLOW_PUBLIC_BIND` | unset | `1` permits a non-loopback bind (only behind an authenticated proxy) |
+| `SANDBOX_ALLOW_PUBLIC_BIND` | unset | `1` permits a non-loopback bind; requires `SANDBOX_AUTH_TOKEN` |
+| `SANDBOX_AUTH_TOKEN` | unset | server-to-server bearer secret; required for any non-loopback bind |
+| `SANDBOX_ALLOWED_ORIGINS` | unset | comma-separated CORS allowlist; unset means no CORS headers |
+| `SANDBOX_RATE_CREATE_PER_MIN` | `6` | fixed-window session creations per client per minute |
+| `SANDBOX_RATE_SIMULATE_PER_MIN` | `60` | fixed-window simulations per client per minute |
+| `SANDBOX_RATE_PLACE_PER_MIN` | `30` | fixed-window commits per client per minute |
+| `SANDBOX_RATE_RESET_PER_MIN` | `10` | fixed-window resets per client per minute |
+| `SANDBOX_IDEMPOTENCY_CAPACITY` | `256` | bounded operation-ledger entries per session |
 | `SANDBOX_SESSION_TTL_SECS` | `1800` | idle TTL per session |
 | `SANDBOX_MAX_SESSIONS` | `8` | concurrent VM/thread cap |
 | `SANDBOX_MAX_PLACES` | `50` | committing orders per session |
@@ -186,9 +299,10 @@ local cached artifacts and must never fetch from RPC.
 
 ## Security and resource limits
 
-- Default bind is loopback. A non-loopback `SANDBOX_BIND` is rejected unless
-  `SANDBOX_ALLOW_PUBLIC_BIND=1`; there is no authentication. This is enforced by a unit-tested
-  `validate_bind` helper and by the compiled binary.
+- Default bind is loopback. A non-loopback `SANDBOX_BIND` requires
+  `SANDBOX_ALLOW_PUBLIC_BIND=1` **and** a configured `SANDBOX_AUTH_TOKEN`; the process refuses to
+  start otherwise. Every non-health route then requires `Authorization: Bearer <token>`
+  (constant-time comparison, structured 401). See "Authentication, rate limiting and CORS".
 - Session identifiers are 256-bit CSPRNG values (see above), so they cannot be guessed or
   enumerated. Concurrent creates reserve slots atomically: with one slot free, exactly one create
   succeeds and the rest receive HTTP 429.
@@ -199,13 +313,48 @@ local cached artifacts and must never fetch from RPC.
 - Session isolation under concurrent requests is covered by a test that places orders in two
   sessions simultaneously and verifies independent counters and positions.
 - Session state is in-memory only; a process restart discards it.
-- CORS is permissive for local development. **Do not expose this service directly.** Any public
-  deployment must sit behind an authenticated reverse proxy with per-IP rate limiting; the service
-  itself has no users, authentication, or per-IP limits. Public hosting is deliberately not
-  enabled by this repository.
+- CORS is explicit: only `SANDBOX_ALLOWED_ORIGINS` origins are allowed, with no wildcard and no
+  credentials. Unset means the service emits no CORS headers; browser traffic goes through the
+  same-origin Vercel proxy.
+- Rate limiting is per-process fixed-window per client and class (see above). It is not
+  distributed; a restart resets counters. Volumetric DoS protection must come from the hosting
+  platform.
 - No private keys, no user signer, no RPC, no live venue, and no funds exist in the sandbox.
 
-## Validation (2026-12-03 security/test audit)
+## Validation (2026-12-04 final reliability pass)
+
+Run on WSL2 Ubuntu against the pinned artifacts. Every command below was executed; nothing was
+skipped. The older audit below is retained as historical evidence.
+
+- `sha256sum sandbox/artifacts/*.so`: all four match the pinned values in this document.
+- `cargo fmt -p tetherline-sandbox -- --check`: pass.
+- `cargo test -p tetherline-sandbox --lib`: **19 passed, 0 failed, 0 ignored** (auth, provenance,
+  idempotency ledger, session IDs, outcome reporting).
+- `cargo test -p tetherline-sandbox --test api -- --test-threads=1`: **28 passed, 0 failed,
+  0 ignored** (69.83 s). Adds authentication (no/wrong/valid token, public health), CORS
+  allow/reject, 429 + `Retry-After`, provenance refusal and the full idempotency module to the
+  previous session/fill/rollback/reset/concurrency matrix.
+- `cargo test -p tetherline-litesvm --test backend -- --test-threads=1`: **14 passed, 0 failed,
+  0 ignored** (23.25 s) using the committed SBF artifacts, no toolchain rebuild required.
+- `bash tools/verify-auth.sh`: **10 passed, 0 failed**. Public bind without a secret refuses to
+  start and names the missing variable; `/health` is public; missing/wrong bearer tokens get 401;
+  a valid token creates a session and reads limits; unauthenticated `/limits` and `/place` get
+  401; an authenticated `/place` without `Idempotency-Key` gets 400.
+- Web: `tsc --noEmit` pass; `vitest run`: **39 passed** (9 files), including the readiness gate,
+  proxy authorization injection/strip, and operation-id/reconcile tests; `next build` pass
+  (9 routes), and `grep` finds **0** client-bundle references to `SANDBOX_AUTH_TOKEN`
+  (the server proxy module contains it, as required).
+- MCP: `tsc` (both configs) pass; `build:sandbox` pass; `vitest run`: **8 passed**.
+- `node mcp/tests/sandbox-smoke.mjs`: **17/17 checks** against the live sandbox, including
+  replay of the same operation id with `ordersUsed` still 1.
+- `node mcp/tests/attach-e2e.mjs`: **26/26 checks** — frontend-created session, independent MCP
+  attach (no invented preset), read/simulate/execute, exactly one commit after replay, risk-breach
+  rollback proof, cross-session reset/close isolation.
+- Playwright (`web/e2e`): **2/2 passed** — desktop judge flow (readiness gate, simulate, commit,
+  atomic rollback, history, infrastructure) and the 390/768 px shell with no horizontal overflow.
+
+
+## Validation (2026-12-03 security/test audit, historical)
 
 Commands were run against the real artifacts on WSL2 Ubuntu. Every count below is from the actual
 run; nothing was skipped.
@@ -250,13 +399,21 @@ that was fixed by accepting both JSON numbers and decimal strings.
 
 ## Limitations
 
-- The Next.js judge terminal is not built; this is its backend contract.
-- The service has no authentication, users, or per-IP rate limiting. Public deployment **requires**
-  an authenticated reverse proxy with per-IP rate limiting; do not enable public hosting directly.
+- The Next.js terminal is deployed; this document describes the contract it uses.
+- Authentication uses one shared service secret (`SANDBOX_AUTH_TOKEN`). It is not per-user; anyone
+  holding it can call every route. Rotate it by updating both Render and Vercel together.
 - Session IDs are bearer capabilities. Treat them as secrets: send them only in `x-session-id` and
   keep them out of URLs and logs.
-- Reset is capped per session, but a client can still create a new session after the old one
-  expires or closes. Global/per-IP session-creation limits belong at the reverse proxy.
+- Session creation is rate-limited in-process per client. A client can still create a new session
+  after the old one expires or closes (within the per-minute limit).
 - The sandbox proves program behavior against deployed protocol binaries, not mainnet execution.
   It is not a substitute for the non-U.S. mainnet deployment described in `LIVE-APP.md`.
 - Each session is a single market (BTC) with the fixture's fixed collateral and orderbook.
+- The idempotency ledger is in-memory and session-scoped. A Render restart destroys the session
+  and its ledger; this is not durable exactly-once across restarts, and a missing session is
+  reported rather than recreated.
+- Rate limits are single-process fixed windows. They are not distributed across instances, reset
+  on restart, and do not provide volumetric DoS protection; that requires hosting-level controls.
+- Render free-tier cold starts (~50 s) can make the first request slow. The UI disables mutating
+  actions until health is ready, and an ambiguous commit must be reconciled with its original
+  operation id.
