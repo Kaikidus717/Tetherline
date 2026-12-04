@@ -7,7 +7,7 @@ services:
     plan: free
     region: oregon
     dockerContext: .
-    dockerfilePath: ./sandbox/Dockerfile
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: true
     envVars:

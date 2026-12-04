@@ -144,8 +144,9 @@ vercel env add SANDBOX_API_URL production   # https://<render-service>.onrender.
 vercel deploy --prod
 ```
 
-**Sandbox → Render (Docker).** `sandbox/Dockerfile` ships the four pinned `.so` artifacts (hashes
-verified on `/health`); `render.yaml` is a Blueprint with health check `/health`.
+**Sandbox → Render (Docker).** The root `Dockerfile` builds the service and ships the four pinned
+`.so` artifacts (hashes verified on `/health`); `render.yaml` is a Blueprint with health check
+`/health`.
 
 ```bash
 winget install render.cli        # macOS: brew install render
