@@ -10,17 +10,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+
+const RESULTS = [
+  { value: "all", label: "All" },
+  { value: "committed", label: "Committed" },
+  { value: "rolled_back", label: "Rolled back" },
+];
 
 export function ExecutionFilters({
-  outcome,
-  onOutcomeChange,
+  result,
+  onResultChange,
   mode,
   onModeChange,
   search,
   onSearchChange,
 }: {
-  outcome: string;
-  onOutcomeChange: (value: string) => void;
+  result: string;
+  onResultChange: (value: string) => void;
   mode: string;
   onModeChange: (value: string) => void;
   search: string;
@@ -28,19 +35,31 @@ export function ExecutionFilters({
 }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <div className="w-[138px] space-y-1">
-        <span className="text-[10px] text-faint">Outcome</span>
-        <Select value={outcome} onValueChange={onOutcomeChange}>
-          <SelectTrigger className="h-11 sm:h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All outcomes</SelectItem>
-            <SelectItem value="simulated">Simulated</SelectItem>
-            <SelectItem value="executed">Executed</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="space-y-1">
+        <span className="text-[10px] text-faint">Result</span>
+        <div
+          role="group"
+          aria-label="Filter by result"
+          className="inline-flex rounded-md border border-control/60 bg-surface p-0.5"
+        >
+          {RESULTS.map((option) => {
+            const active = result === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onResultChange(option.value)}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-[3px] px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-9",
+                  active ? "bg-elevated text-ink" : "text-muted hover:text-ink",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="w-[138px] space-y-1">
         <span className="text-[10px] text-faint">Mode</span>
@@ -65,7 +84,7 @@ export function ExecutionFilters({
           <Input
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Signature, record ID, market…"
+            placeholder="Signature, reason, price, market…"
             className="h-11 pl-8 sm:h-9"
             aria-label="Search execution records"
           />

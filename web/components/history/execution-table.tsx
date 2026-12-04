@@ -43,6 +43,14 @@ export function ExecutionTable({
                     {record.request.side === "bid" ? "Buy" : "Sell"}{" "}
                     {formatInteger(record.request.numBaseLots)} lots
                   </span>
+                  <span className="mono text-[10.5px] text-muted">
+                    @ {record.request.priceInTicks}
+                  </span>
+                  {record.response.refusal ? (
+                    <span className="text-[10.5px] text-danger">
+                      {record.response.refusal.rule ?? record.response.refusal.name}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="mt-1 flex items-baseline justify-between gap-3">
                   <span className="mono text-[10px] text-faint">
@@ -59,7 +67,7 @@ export function ExecutionTable({
       </ul>
 
       <div className="hidden overflow-x-auto lg:block">
-        <table className="ledger-table min-w-[760px]">
+        <table className="ledger-table min-w-[980px]">
           <thead>
             <tr>
               <th>Time</th>
@@ -69,6 +77,8 @@ export function ExecutionTable({
               <th>Market</th>
               <th>Side</th>
               <th className="text-right">Qty</th>
+              <th className="text-right">Price</th>
+              <th>Decoded reason</th>
               <th>Signature / reference</th>
             </tr>
           </thead>
@@ -106,6 +116,10 @@ export function ExecutionTable({
                   <td className="text-ink">{record.request.side === "bid" ? "Buy" : "Sell"}</td>
                   <td className="mono text-right text-ink">
                     {formatInteger(record.request.numBaseLots)}
+                  </td>
+                  <td className="mono text-right text-ink">{record.request.priceInTicks}</td>
+                  <td className="mono text-[10.5px] text-danger">
+                    {record.response.refusal?.rule ?? record.response.refusal?.name ?? "—"}
                   </td>
                   <td className="mono text-[10px] text-faint">
                     {signature ? shortRef(signature, 10, 6) : shortRef(record.id, 10, 5)}

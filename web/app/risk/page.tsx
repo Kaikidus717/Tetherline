@@ -60,7 +60,7 @@ export default function RiskPage() {
               variant="primary"
               onClick={() => actions.create.mutate("default")}
               loading={actions.create.isPending}
-              disabled={health.isError}
+              disabled={health.data?.executionReady !== true}
             >
               Start sandbox session
             </Button>

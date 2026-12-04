@@ -56,7 +56,7 @@ export function ConstraintLedger({
 
       <div className="xl:grid xl:grid-cols-2">
       <Group
-        title="Order authority"
+        title="Size & price"
         note="Per-order caps and cumulative order capacity"
         className="xl:col-start-1 xl:row-start-1"
       >
@@ -82,7 +82,7 @@ export function ConstraintLedger({
       </Group>
 
       <Group
-        title="Exposure and position"
+        title="Position rules"
         note="Current base-lot exposure against the mandate ceiling"
         className="xl:col-start-2 xl:row-start-1 xl:border-l"
       >
@@ -128,7 +128,7 @@ export function ConstraintLedger({
       </Group>
 
       <Group
-        title="Margin and collateral"
+        title="Margin floors"
         note="Current Hawkeye readings against configured floors and ceilings"
         className="xl:col-start-1 xl:row-start-2"
       >
@@ -192,7 +192,7 @@ export function ConstraintLedger({
       </Group>
 
       <Group
-        title="Frequency and mandate lifetime"
+        title="Rate & lifetime"
         note="Slots and order allowance, with expiry shown as distance rather than a percentage"
         className="xl:col-start-2 xl:row-start-2 xl:border-l"
       >
@@ -221,7 +221,7 @@ export function ConstraintLedger({
       </Group>
 
       <Group
-        title="Direction and reduction"
+        title="Direction rules"
         note="Permission flags, not numeric utilization"
         className="xl:col-start-2 xl:row-start-3 xl:border-l"
       >

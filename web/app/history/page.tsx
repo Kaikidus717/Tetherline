@@ -27,7 +27,7 @@ function HistoryContent() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [outcome, setOutcome] = useState("all");
+  const [result, setResult] = useState("all");
   const [mode, setMode] = useState("all");
   const [search, setSearch] = useState("");
 
@@ -37,18 +37,22 @@ function HistoryContent() {
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return records.filter((record) => {
-      if (outcome !== "all" && record.outcome !== outcome) return false;
+      if (result === "committed" && record.outcome !== "executed") return false;
+      if (result === "rolled_back" && record.outcome !== "rejected") return false;
       if (mode !== "all" && record.mode !== mode) return false;
       if (!needle) return true;
       const signature = record.response.execution.signature ?? "";
+      const reason = record.response.refusal?.rule ?? record.response.refusal?.name ?? "";
       return (
         record.id.toLowerCase().includes(needle) ||
         signature.toLowerCase().includes(needle) ||
         record.symbol.toLowerCase().includes(needle) ||
-        record.outcome.toLowerCase().includes(needle)
+        record.outcome.toLowerCase().includes(needle) ||
+        record.request.priceInTicks.includes(needle) ||
+        reason.toLowerCase().includes(needle)
       );
     });
-  }, [mode, outcome, records, search]);
+  }, [mode, records, result, search]);
 
   const selectRecord = (id: string) => {
     const next = new URLSearchParams(params.toString());
@@ -101,8 +105,8 @@ function HistoryContent() {
 
           <div className="border-b border-line px-4 py-2.5">
             <ExecutionFilters
-              outcome={outcome}
-              onOutcomeChange={setOutcome}
+              result={result}
+              onResultChange={setResult}
               mode={mode}
               onModeChange={setMode}
               search={search}
@@ -111,12 +115,19 @@ function HistoryContent() {
           </div>
 
           {records.length === 0 ? (
-            <EmptyState
-              icon={Activity}
-              title="No execution records"
-              description="Simulate or execute an order in the terminal. Only actual API responses are recorded."
-              className="py-10"
-            />
+            <div>
+              <EmptyState
+                icon={Activity}
+                title="No execution records"
+                description="Simulate or execute an order in the terminal. Only actual API responses are recorded."
+                className="py-10"
+              />
+              <div className="px-4 pb-8 text-center">
+                <Button asChild variant="primary">
+                  <Link href="/">Run the demo</Link>
+                </Button>
+              </div>
+            </div>
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={Search}
