@@ -32,3 +32,15 @@ export function newOperationId(): string {
   }
   return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
+
+/**
+ * True when a health failure looks like a cold/waking host (timeout or
+ * unreachable), as opposed to a definite rejection from a running sandbox.
+ * Render free instances take about a minute to wake after 15 minutes idle.
+ */
+export function isWarmingError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === "timeout" || error.code === "sandbox_unreachable")
+  );
+}

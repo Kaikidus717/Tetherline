@@ -18,6 +18,7 @@ import { useOrderForm } from "@/hooks/use-order-form";
 import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
 import { useSessionActions } from "@/hooks/use-session-actions";
 import type { Preset } from "@/lib/api";
+import { isWarmingError } from "@/lib/api";
 import { toOrderRequest } from "@/lib/order-form";
 import { useSessionStore } from "@/lib/stores/session-store";
 
@@ -92,7 +93,9 @@ export default function ExecutionPage() {
   const disabledReason = !session
     ? "Start a sandbox session to trade."
     : health.isError
-      ? "The sandbox service is unavailable. Retry shortly."
+      ? isWarmingError(health.error)
+        ? "The sandbox is starting (about a minute). Readiness retries automatically."
+        : "The sandbox service is unavailable. Retry shortly."
       : !health.data
         ? "Checking sandbox readiness…"
         : health.data.executionReady === false
@@ -129,15 +132,27 @@ export default function ExecutionPage() {
       />
 
       {health.isError ? (
-        <ErrorState
-          title="Sandbox service unavailable"
-          message="The sandbox proxy could not reach the Rust simulation service. A hosted sandbox may be starting; retry in a moment."
-          action={
-            <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
-              Retry health check
-            </Button>
-          }
-        />
+        isWarmingError(health.error) ? (
+          <ErrorState
+            title="Sandbox is warming up"
+            message="Render free instances wake in about a minute. Readiness checks retry automatically; trading stays disabled until /health reports executionReady=true."
+            action={
+              <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+                Check again
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="Sandbox service unavailable"
+            message="The sandbox proxy could not reach the Rust simulation service. Retry in a moment."
+            action={
+              <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+                Retry health check
+              </Button>
+            }
+          />
+        )
       ) : health.data && health.data.executionReady === false ? (
         <ErrorState
           title="Sandbox provenance invalid"

@@ -63,7 +63,15 @@ function textResult(payload: Record<string, unknown>, isError = false): CallTool
 
 function errorPayload(error: unknown): Record<string, unknown> {
   if (error instanceof SandboxHttpError) {
-    return { ok: false, error: { code: error.code, status: error.status, message: error.message } };
+    const info: Record<string, unknown> = {
+      code: error.code,
+      status: error.status,
+      message: error.message,
+    };
+    if (error.retryable) info.retryable = true;
+    if (error.retryAfterMs !== undefined) info.retryAfterMs = error.retryAfterMs;
+    if (error.outcomeUnknown) info.outcomeUnknown = true;
+    return { ok: false, error: info };
   }
   if (error instanceof ToolError) {
     return { ok: false, error: { code: error.code, message: error.message } };
@@ -95,7 +103,8 @@ async function run(
 ): Promise<CallToolResult> {
   try {
     const payload = await callback();
-    return textResult({ tool, activeSessionId: state.sessionId ?? null, ...payload });
+    const isError = payload.ok === false;
+    return textResult({ tool, activeSessionId: state.sessionId ?? null, ...payload }, isError);
   } catch (error) {
     return textResult({ tool, activeSessionId: state.sessionId ?? null, ...errorPayload(error) }, true);
   }
@@ -329,12 +338,34 @@ export function registerSandboxTools(
       run("execute_order", state, async () => {
         const id = resolveSession(state, args.sessionId);
         const request = orderRequest(args);
-        const response = await client.request<Record<string, unknown>>("POST", "/place", {
-          sessionId: id,
-          body: request,
-          idempotencyKey: args.operationId,
-        });
-        return { ok: true, sessionId: id, operationId: args.operationId, request, response };
+        try {
+          const response = await client.request<Record<string, unknown>>("POST", "/place", {
+            sessionId: id,
+            body: request,
+            idempotencyKey: args.operationId,
+          });
+          return { ok: true, sessionId: id, operationId: args.operationId, request, response };
+        } catch (error) {
+          if (error instanceof SandboxHttpError && error.outcomeUnknown) {
+            return {
+              ok: false,
+              sessionId: id,
+              operationId: args.operationId,
+              reconciliation: {
+                action: "resubmit execute_order with the SAME operationId and payload",
+                reason:
+                  "the sandbox may have committed this order; the idempotency ledger will replay the authoritative result instead of executing twice",
+              },
+              error: {
+                code: error.code,
+                status: error.status,
+                message: error.message,
+                outcomeUnknown: true,
+              },
+            };
+          }
+          throw error;
+        }
       }),
   );
 

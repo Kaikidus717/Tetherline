@@ -150,9 +150,12 @@ result in a bounded per-session ledger, so a lost response cannot cause a duplic
 ledger is in-memory and dies with the session; a restart is reported as an expired session, not
 replayed.
 
-Timeouts: browser 65 s, Vercel function 60 s (upstream fetch 58 s), MCP 55 s by default, Rust
-120 s per setup/response. A cold Render start (~50 s) is handled by waiting for `/health` before
-enabling any mutating action.
+Timeouts: browser 65 s per attempt (one jittered retry for safe GETs), Vercel function 120 s
+(upstream 100 s), MCP adapter 5 s readiness + 20 s reads/45 s writes, Rust 120 s per setup/response.
+Render free instances sleep after 15 minutes idle and wake in about a minute: the adapter returns
+a structured `sandbox_warming` response (retry in 30 s) instead of hanging, and the UI keeps
+mutating actions disabled until `/health` is ready. Writes are never retried automatically; an
+unknown outcome is reconciled with its original operation id.
 
 ## Self-host (developers)
 

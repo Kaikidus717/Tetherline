@@ -230,18 +230,22 @@ place without an idempotency key).
 
 | Layer | Limit | Notes |
 |---|---|---|
-| Browser (`web/lib/api/client.ts`) | 65 s | longer than the proxy so the browser receives its structured error |
-| Vercel route (`maxDuration`) | 60 s | Hobby-plan maximum |
-| Vercel upstream fetch | 58 s | leaves headroom for the proxy's own error response |
-| MCP adapter | `TETHERLINE_SANDBOX_TIMEOUT_MS`, default 55 s | configurable; raise it for a cold hosted sandbox |
-| Rust session setup / response | 120 s each | server-side; the sandbox keeps a committed operation authoritative even if the HTTP caller aborts |
+| Browser (`web/lib/api/client.ts`) | 65 s per attempt; one jittered retry for safe GETs | mutations are never retried; an ambiguous commit reconciles with its operation id |
+| Vercel route (`maxDuration`) | 120 s | below the 300 s Hobby ceiling |
+| Vercel upstream fetch | 100 s | covers a ~60 s Render cold boot and still returns a structured error |
+| MCP adapter | 5 s readiness probe; 20 s reads (2 attempts, full jitter); 45 s writes (no retry) | `TETHERLINE_SANDBOX_TIMEOUT_MS` caps per-request time |
+| Rust session setup / response | 120 s each | server-side; a committed operation stays authoritative even if the HTTP caller aborts |
 
-Render free tier cold start is ~50 s. The UI polls `GET /health`; while it is loading or failing,
-session creation and execution stay disabled and the copy says the sandbox may be starting. Health
-GETs are safe to retry. Mutating requests are never automatically retried: a timeout on `/place`
-leaves the operation outcome unknown, and the frontend shows "Outcome unknown — reconciling" with
-a Reconcile action that reuses the original operation id. A browser abort does not cancel the
-server-side execution; reconciliation is the only safe recovery.
+Render free instances spin down after **15 minutes without inbound traffic** and take **about a
+minute** to wake (Render's documented behavior). The adapter probes `/health` for 5 s before any
+session call: a cold host returns `sandbox_warming` with `retryAfterMs: 30000` in a few seconds
+instead of hanging past an MCP client's ~60 s request timeout. Safe GETs retry once with bounded
+full-jitter backoff (AWS guidance); mutating requests are **never** retried automatically. A lost
+write becomes `outcome_unknown` and must be reconciled with the same `operationId`, which the
+ledger replays instead of executing twice. The UI polls health, shows an explicit warming state,
+and keeps session creation/trading disabled until `executionReady === true`. Health GETs are safe
+to retry; a browser abort does not cancel a server-side execution, so reconciliation is the only
+safe recovery for an ambiguous commit.
 
 ## Startup and memory behavior
 

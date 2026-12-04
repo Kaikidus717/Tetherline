@@ -193,7 +193,8 @@ TETHERLINE lifecycle while a human watches the `web/` terminal.
 ```bash
 corepack pnpm --dir mcp build:sandbox        # tsc -p tsconfig.sandbox.json → dist/sandbox/
 node dist/sandbox/index.js                   # stdio; TETHERLINE_MCP_TRANSPORT=http for HTTP
-node tests/sandbox-smoke.mjs                 # 14/14 lifecycle checks against the live sandbox
+node tests/sandbox-smoke.mjs                 # 17/17 lifecycle checks against the live sandbox
+node tests/agent-demo.mjs                    # independent external-agent demo + evidence
 ```
 
 Client config (Claude Desktop / Cursor / any MCP client):
@@ -223,5 +224,21 @@ override. Env: `TETHERLINE_SANDBOX_URL`, `TETHERLINE_SESSION_ID`, `TETHERLINE_PR
 the header status menu, give it to the agent, and the terminal observes the agent's orders —
 commits and atomic rollbacks included. See the root README §"Judge flow: bring your own MCP
 agent" for the full walkthrough and the 10-pass/10-fail scenario script.
+
+### Cold starts and bounded retries
+
+Hosted sandboxes sleep when idle. The adapter never lets that hang an agent:
+
+- a **5 s readiness probe** runs before any session call; a cold host returns
+  `{ code: "sandbox_warming", retryable: true, retryAfterMs: 30000 }` instead of blocking;
+- safe GET reads retry **twice total** with full-jitter backoff on timeout / network / 5xx;
+- mutating POSTs are **never retried automatically** — a lost response returns
+  `{ code: "outcome_unknown", outcomeUnknown: true }` plus a `reconciliation` instruction to
+  resubmit `execute_order` with the **same `operationId`** (the server replays its recorded
+  result instead of executing twice);
+- `sandbox_health` itself returns the warming response rather than an opaque timeout.
+
+No LLM is required for this behavior; it is transport policy, documented in
+`docs/SANDBOX.md`.
 
 

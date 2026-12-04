@@ -3,10 +3,16 @@ import type { ZodType } from "zod";
 import { zApiError } from "./schemas";
 
 const BASE_PATH = "/api/sandbox";
-// The Vercel proxy caps upstream work at 58 s (maxDuration 60). The browser
-// waits slightly longer so it receives the proxy's structured error instead of
-// aborting first. A first request through a cold Render instance can take ~50 s.
+// Transport policy (2026-12-04):
+// - The Vercel proxy allows 100 s upstream (120 s function budget) so a cold
+//   Render free instance (~60 s boot) can complete a first request.
+// - The browser waits 65 s: long enough for a warm/cold start to answer, short
+//   enough that an ambiguous commit becomes visible quickly.
+// - Safe GETs retry once with full-jitter backoff. Mutations NEVER retry here;
+//   an ambiguous commit must be reconciled with its original operation id.
 const TIMEOUT_MS = 65_000;
+const READ_ATTEMPTS = 2;
+const RETRY_BASE_MS = 500;
 const SESSION_ERROR_CODES = new Set([
   "session_not_found",
   "session_expired",
@@ -35,6 +41,22 @@ interface RequestOptions {
   idempotencyKey?: string;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Transient GET failures only: timeout, network, malformed 5xx payloads, 5xx. */
+function isTransientReadFailure(error: ApiError): boolean {
+  if (typeof error.status === "number") {
+    return error.status >= 500;
+  }
+  return (
+    error.code === "timeout" ||
+    error.code === "sandbox_unreachable" ||
+    error.code === "invalid_response"
+  );
+}
+
 /**
  * Centralised sandbox transport. It never logs headers, bodies or session IDs.
  * A same-origin Next route forwards to the server-side SANDBOX_API_URL.
@@ -43,6 +65,35 @@ export async function apiRequest<T>(
   path: string,
   schema: ZodType<T>,
   options: RequestOptions = {},
+): Promise<T> {
+  const method = options.method ?? "GET";
+  const attempts = method === "GET" ? READ_ATTEMPTS : 1;
+  let lastError: ApiError | undefined;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await requestOnce(path, schema, options);
+    } catch (error) {
+      const normalized =
+        error instanceof ApiError
+          ? error
+          : new ApiError("unknown", "The sandbox request failed.");
+      lastError = normalized;
+      if (attempt === attempts || !isTransientReadFailure(normalized)) {
+        throw normalized;
+      }
+      // AWS full-jitter: random in [0, base * 2^(attempt-1)].
+      await sleep(Math.random() * RETRY_BASE_MS * 2 ** (attempt - 1));
+    }
+  }
+
+  throw lastError ?? new ApiError("unknown", "The sandbox request failed.");
+}
+
+async function requestOnce<T>(
+  path: string,
+  schema: ZodType<T>,
+  options: RequestOptions,
 ): Promise<T> {
   const headers = new Headers({ accept: "application/json" });
   if (options.body !== undefined) {

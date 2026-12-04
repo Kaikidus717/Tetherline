@@ -2,11 +2,13 @@ import { type NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Vercel Hobby permits up to 60 s for a Node function. The upstream fetch below
-// stays just under that so the proxy returns its own structured error first.
-export const maxDuration = 60;
+// Vercel Hobby allows up to 300 s per function (fluid compute). We use a 120 s
+// budget so a cold Render free instance (~60 s boot) can complete its first
+// request; the upstream fetch stops at 100 s so this route returns its own
+// structured error before the platform terminates it.
+export const maxDuration = 120;
 
-const UPSTREAM_TIMEOUT_MS = 58_000;
+const UPSTREAM_TIMEOUT_MS = 100_000;
 
 const GET_ROUTES = new Set(["health", "limits", "margin", "position"]);
 const POST_ROUTES = new Set([

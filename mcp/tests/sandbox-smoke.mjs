@@ -48,6 +48,14 @@ try {
   check("tool inventory (13 tools)", tools.tools.length >= 13, `${tools.tools.length} tools`);
 
   let result = await call("sandbox_health");
+  for (let attempt = 1; attempt <= 6 && !(result.payload.ok === true); attempt += 1) {
+    const waitMs = Math.min(result.payload.error?.retryAfterMs ?? 10_000, 15_000);
+    console.log(
+      `... sandbox_warming (attempt ${attempt}), retrying in ${waitMs}ms: ${result.payload.error?.message ?? ""}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    result = await call("sandbox_health");
+  }
   check("sandbox_health", result.payload.ok === true && result.payload.health?.ok === true);
 
   result = await call("create_session", { preset: "default" });

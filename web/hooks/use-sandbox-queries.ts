@@ -11,7 +11,9 @@ export function useHealthQuery() {
     queryKey: queryKeys.health,
     queryFn: getHealth,
     staleTime: 5_000,
-    retry: 1,
+    // The API client performs one bounded retry for safe GETs; do not stack
+    // more retries on top. The refetch interval keeps readiness fresh.
+    retry: 0,
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
@@ -29,7 +31,7 @@ export function useSandboxQueries() {
     queryFn: () => getLimits(sessionId as string),
     enabled: Boolean(sessionId),
     staleTime: 2_000,
-    retry: 1,
+    retry: 0,
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
   });
@@ -41,7 +43,7 @@ export function useSandboxQueries() {
     queryFn: () => getMargin(sessionId as string),
     enabled: Boolean(sessionId),
     staleTime: 2_000,
-    retry: 1,
+    retry: 0,
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
   });
@@ -53,7 +55,7 @@ export function useSandboxQueries() {
     queryFn: () => getPosition(sessionId as string, assetId),
     enabled: Boolean(sessionId),
     staleTime: 2_000,
-    retry: 1,
+    retry: 0,
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
   });

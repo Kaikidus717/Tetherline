@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
 import { useSessionActions } from "@/hooks/use-session-actions";
+import { isWarmingError } from "@/lib/api";
 import { useSessionStore } from "@/lib/stores/session-store";
 
 export default function CommandCenterPage() {
@@ -64,15 +65,27 @@ export default function CommandCenterPage() {
       />
 
       {health.isError ? (
-        <ErrorState
-          title="Sandbox unavailable"
-          message="The sandbox service is unreachable. It may be cold-starting; retry in a moment. No metrics are inferred while disconnected."
-          action={
-            <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
-              Retry
-            </Button>
-          }
-        />
+        isWarmingError(health.error) ? (
+          <ErrorState
+            title="Sandbox is warming up"
+            message="Render free instances wake in about a minute. Readiness checks retry automatically; session creation stays disabled until the sandbox reports executionReady=true."
+            action={
+              <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+                Check again
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="Sandbox unavailable"
+            message="The sandbox service is unreachable. No metrics are inferred while disconnected."
+            action={
+              <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+                Retry
+              </Button>
+            }
+          />
+        )
       ) : health.data && health.data.executionReady === false ? (
         <ErrorState
           title="Sandbox provenance invalid"
