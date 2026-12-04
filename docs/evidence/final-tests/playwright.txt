@@ -1,0 +1,12 @@
+
+Running 2 tests using 1 worker
+
+  ✓  1 [chromium] › web/e2e/judge-flow.spec.ts:5:1 › desktop judge flow: readiness, fill, atomic rollback, history and infrastructure (14.8s)
+  ✓  2 [chromium] › web/e2e/mobile-nav.spec.ts:5:1 › mobile shell: five labelled bottom routes, no drawer, no overflow (4.1s)
+
+  2 passed (27.9s)
+
+To open last HTML report run:
+[36m[39m
+[36m  npx playwright show-report web/playwright-report[39m
+[36m[39m

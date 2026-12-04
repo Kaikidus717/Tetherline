@@ -1,0 +1,30 @@
+PASS frontend-created session
+[tetherline-mcp-sandbox] sandbox=https://tetherline.vercel.app/api/sandbox transport=stdio preset=default session=created on demand
+[tetherline-mcp-sandbox] stdio ready
+PASS MCP attaches to frontend session
+PASS attach does not invent preset metadata
+PASS current_session matches attached id
+PASS limits readable through MCP
+PASS margin readable through MCP
+PASS position readable through MCP
+PASS MCP simulate accepted
+PASS MCP execute committed
+PASS independent read shows ordersUsed=1
+PASS MCP forwards the same operation id and replays the result
+PASS independent read after replay still shows ordersUsed=1
+PASS MCP attaches to risk_breach session
+PASS risk-breach execution rejected
+PASS rollback: trader bytes unchanged
+PASS rollback: mandate bytes unchanged
+PASS rollback: position unchanged
+PASS rollback: margin unchanged
+PASS rollback: counters unchanged
+PASS independent read confirms ordersUsed=0
+PASS resetting another session keeps the active session
+PASS closing an inactive session keeps the active session
+PASS active session survives inactive reset/close
+PASS close active session
+PASS no active session after close
+PASS close explicit inactive session
+
+26/26 attach-e2e checks passed

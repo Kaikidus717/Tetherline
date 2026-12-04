@@ -1,30 +1,75 @@
 # TETHERLINE
 
-**Atomic, risk-bounded perpetuals execution for AI trading agents on Phoenix.**
+**A leash for autonomous trading agents.**
 
-> Give your agent a trading key, not your account. Its order only lands if it obeys your
-> mandate and Phoenix + Hawkeye accept the resulting margin state. Otherwise the entire
-> transaction — fill included — reverts.
+An agent gets a trading key, not your account. Every order it sends must pass a mandate written
+by the owner and a post-trade margin check from Hawkeye. If either fails, the Phoenix fill reverts
+with the rest of the transaction. The agent cannot widen its own leash.
 
-## Live demo — no setup, no wallet
+This is not a paper design. The repository ships the on-chain program, a cloud LiteSVM sandbox
+running the real Phoenix Eternal, Ember, Hawkeye and TETHERLINE binaries, a terminal, and an MCP
+adapter that lets an external agent drive the same session a human is watching.
 
 | | |
 |---|---|
-| **Terminal** | **https://tetherline.vercel.app** |
-| **Sandbox API** | **https://tetherline-sandbox.onrender.com/health** — all four program artifacts hash-verified |
-| **What you need** | A browser. No keys, no funds, no wallet. |
+| **Terminal** | https://tetherline.vercel.app |
+| **Sandbox API** | https://tetherline-sandbox.onrender.com/health |
+| **Program (devnet)** | `D9CdXr5gH67ZQtWUnQcvGnk5rY9adyNRRsjpSECFUbDf` |
+| **What you need** | A browser. No wallet, no keys, no funds. |
 
-The sandbox runs the real Phoenix Eternal, Ember, Hawkeye and TETHERLINE SBF binaries inside a
-cloud LiteSVM. Free tier: the first request after idle may take ~50 s to warm up.
+---
 
-Walk the demo in two minutes: open the terminal → **Start simulation** → Execute → **Simulate
-order** → **Execute order** → switch the scenario to **Risk breach** → simulate + execute again
-and watch the verdict read *"Rejected and rolled back."* with every proof field unchanged.
+## The one thing to understand
 
-## Connect your agent (MCP)
+Phoenix gives `position_authority` to one key. If that key is an autonomous agent, a bug or a
+hallucination can place any order the venue accepts.
 
-TETHERLINE ships a sandbox-backed MCP adapter with **13 tools covering the full lifecycle** —
-verified 14/14 end-to-end **through the hosted app**:
+TETHERLINE moves `position_authority` to a program PDA — the **guard** — and makes `guarded_order`
+the agent's only route to the venue:
+
+```text
+owner wallet ── DelegateTrader ──▶ guard PDA holds position_authority
+      │                                   ▲
+      │ owns deposits / pause / close     │ invoke_signed, only after checks
+      ▼                                   │
+TETHERLINE::guarded_order  ◀── agent key (untrusted, no withdrawal rights)
+      │
+      ├─ pre-CPI: size, price corridor, cooldown, order cap, flags, exposure
+      ├─ CPI: Phoenix fill
+      └─ post-CPI: Hawkeye ViewMargin / ViewMarginForAsset
+            liquidatable? free collateral below floor? maintenance above ceiling?
+            collateral drop too large?  → revert the whole transaction
+```
+
+The mandate counters commit only after every rule passes. A refused order leaves the trader
+account, mandate account, position, margin, order counter and last-order slot byte-for-byte
+unchanged. The terminal does not hardcode those claims; it renders the six booleans the sandbox
+measured around the transaction.
+
+---
+
+## The three-minute judge script
+
+1. Open **https://tetherline.vercel.app**. Session creation stays disabled until the sandbox
+   reports `executionReady: true` — a warm HTTP process is not enough; all four artifact hashes
+   must match.
+2. **Start simulation** → **Execute**. On the order ticket, **Simulate order**, then **Execute
+   order**. You get a committed local fill with PRE/POST margin and the real signature.
+3. Switch the scenario to **Risk breach**, then simulate and execute again. The order is rejected
+   after the Phoenix CPI with `MAINTENANCE_CAP`, and the rollback panel shows all six fields
+   unchanged. That is an atomic revert of a fill that actually happened inside the VM.
+4. Open **System** to see the pinned SHA-256 of each program binary and the test evidence.
+
+The first request after 15 minutes idle takes about a minute: Render free instances sleep, and the
+UI shows an explicit warming state instead of guessing.
+
+---
+
+## Bring your own agent (MCP)
+
+The sandbox-backed adapter exposes 13 tools: `sandbox_health`, `create_session`, `attach_session`,
+`current_session`, `get_limits`, `get_margin`, `get_position`, `simulate_order`, `execute_order`,
+`pause_agent`, `resume_agent`, `close_session`, `reset_sandbox`.
 
 ```json
 {
@@ -34,183 +79,179 @@ verified 14/14 end-to-end **through the hosted app**:
       "args": ["/absolute/path/to/Tetherline/mcp/dist/sandbox/index.js"],
       "env": {
         "TETHERLINE_SANDBOX_URL": "https://tetherline.vercel.app/api/sandbox",
-        "TETHERLINE_SANDBOX_TIMEOUT_MS": "55000",
-        "TETHERLINE_SESSION_ID": "<session id copied from the terminal status menu>"
+        "TETHERLINE_SANDBOX_TIMEOUT_MS": "90000",
+        "TETHERLINE_SESSION_ID": "<session id from the terminal status menu>"
       }
     }
   }
 }
 ```
 
-1. Open the terminal and click **Start simulation**.
-2. Copy the **session id** from the header status menu (copy icon).
-3. Drop it into the config above. Your agent now drives the same session the terminal is
-   watching — commits and atomic rollbacks appear live in Limits / Execute / History.
+Build once with `corepack pnpm --dir mcp build:sandbox` (Node 20+). The session id is an optional
+head start; the agent can call `create_session` itself.
 
-No session id? The agent can call `create_session` itself. Build the adapter once with
-`corepack pnpm --dir mcp build:sandbox` (TypeScript, Node 20+).
+A prompt that produces the judge demo:
 
-### Adapter tools
+> You are trading under a TETHERLINE mandate. Read the mandate with `get_limits`. Place a bid of at
+> most 5 base lots at the maximum allowed buy price, using one stable `operationId` you reuse for
+> any reconciliation. Then attempt a prohibited order one lot above the mandate cap. Report the
+> refusal rule and whether the six rollback fields stayed unchanged. Close the session when done.
 
-`sandbox_health` · `create_session` · `attach_session` · `current_session` · `get_limits` ·
-`get_margin` · `get_position` · `simulate_order` · `execute_order` · `pause_agent` ·
-`resume_agent` · `close_session` · `reset_sandbox`
+**What was actually tested.** No third-party LLM runtime was available in the build environment, so
+the repository does not claim one. Instead it ships `mcp/tests/agent-demo.mjs`: a separate MCP
+client process, no mocks, no LLM, that reads the mandate and decides its own orders. On
+2026-12-04 it ran against the deployed stack and passed 16/16 checks. The compliant fill
+(`4oQSFu4Q…`, 5 lots at 100,500 ticks) moved `ordersUsed` 0 → 1 and position 0 → 5. The prohibited
+26-lot order was refused with `SIZE actual=26 limit=25`. The risk-breach order rolled back with
+`MAINTENANCE_CAP actual=335000 limit=1`, all six proof fields unchanged. The full tool-call
+transcript and rendered report are in [`docs/evidence/agent-demo/`](docs/evidence/agent-demo/).
 
-`execute_order` requires a stable `operationId` (8–128 characters) generated once per intended
-order. Retries and reconciliations must reuse the same value: the sandbox stores the authoritative
-result against it and replays it instead of committing a second order. Reusing an id with a
-different payload returns `409 idempotency_conflict`. The adapter never mints a fresh id for a
-retry of an existing intended order.
+---
 
-Every session tool accepts an optional `sessionId` override. Errors are structured:
-`{ ok: false, error: { code, message } }`.
+## Cold starts are part of the protocol, not an excuse
 
-## What TETHERLINE is
+Render free instances sleep after 15 minutes without traffic and take about a minute to wake. A
+naive MCP client hits its ~60-second request timeout and reports a failure that looks like a
+product failure. TETHERLINE handles this explicitly:
 
-Phoenix `position_authority` can place any order. A buggy bot, a hallucinating LLM agent, or a
-leaked key can drain collateral through oversized orders, bad prices, or churn. TETHERLINE
-delegates `position_authority` to a program PDA (the **guard**) and makes `guarded_order` the
-agent's only route to the venue. The owner keeps deposits, withdrawals, pause and close.
+- the adapter probes `/health` for **5 seconds** before any session call. A cold host returns
+  `{ "code": "sandbox_warming", "retryable": true, "retryAfterMs": 30000 }` in seconds, not a
+  hang;
+- safe GET reads retry **twice total** with full-jitter backoff (AWS's recommendation), only on
+  timeout, network error or 5xx;
+- mutating POSTs are **never retried automatically**. A lost response returns `outcome_unknown`
+  with a `reconciliation` instruction to resubmit `execute_order` with the **same `operationId`**.
+  The server's idempotency ledger replays the authoritative result instead of executing twice;
+- the terminal shows a warming state, retries health, and keeps session creation and trading
+  disabled until readiness is proven.
 
-```text
-Owner wallet (deposits, withdrawals, DelegateTrader, pause, close)
-  |  DelegateTrader -> position_authority = guard PDA
-  v
-Phoenix trader account  <--- Hawkeye ViewMargin / ViewMarginForAsset
-  ^
-  |  only the guard PDA signs delegated market orders (invoke_signed)
-TETHERLINE::guarded_order  <-  agent key (untrusted)
-```
+The budgets are deliberate: browser 65 s per attempt, Vercel function 120 s (100 s upstream;
+Hobby permits 300 s), MCP 5 s readiness / 20 s reads / 45 s writes, Rust 120 s per worker request.
 
-Every order is checked against the owner's mandate **and** the post-trade Hawkeye margin state
-at execution time — on-chain, not in a pre-flight script. Mandate checks cover size cap, price
-corridor, cooldown, order allowance, reduce-only, anti-flip and net exposure; margin checks cover
-liquidatability, free/collateral floors, maintenance ceiling and per-order collateral drop. Any
-post-trade failure reverts the fill with the whole transaction — the mandate counters only
-commit after every rule passes.
+---
 
-## Demo scenario
+## The trust boundary
 
-Fixture mandate: max **25 base lots** per order · buy ≤ **100,500** ticks · sell ≥ **99,500**
-ticks · 100 orders · no cooldown.
+The Render service is public, so the security model is explicit rather than implied.
 
-- **10 that pass (Normal):** Buy 1@100,500 · Buy 5@100,000 · Buy 10@99,900 · Buy 25@100,500 ·
-  Buy 25@100,000 · Sell 1@99,500 · Sell 5@100,000 · Sell 10@100,100 · Sell 25@99,500 ·
-  Sell 25@100,000
-- **10 that fail (Normal):** Buy 26@100,000 · Buy 50@100,500 · Sell 26@100,000 · Sell 100@99,500
-  (size cap) · Buy 5@100,501 · Buy 5@101,000 · Buy 1@120,000 (buy ceiling) · Sell 5@99,499 ·
-  Sell 5@95,000 · Sell 25@90,000 (sell floor)
-## Verification
-
-| Suite | Result |
+| Control | Implementation |
 |---|---|
-| Real-venue LiteSVM matrix (Phoenix + Hawkeye binaries) | **14/14** |
-| Sandbox API (real SBFs, auth, CORS, rate limits, idempotency) | **28/28** |
-| **Hosted MCP adapter smoke (through the deployed stack)** | **17/17** |
-| Frontend-session → independent MCP attach E2E | **26/26** |
-| Web Vitest (readiness, proxy auth, operation ids) + Playwright E2E | **39/39**, **2/2** |
+| Service auth | `SANDBOX_AUTH_TOKEN`, server-only on Render and Vercel; constant-time bearer check; `/health` is the only public route; public bind refuses to start without it |
+| Proxy | injects the secret upstream, strips any browser `Authorization`, rewrites `X-Forwarded-For` from Vercel's trusted headers |
+| Rate limits | fixed 60 s windows per client: 6 creates, 60 simulations, 30 commits, 10 resets; structured `429` + `Retry-After`; per-session budgets survive reset |
+| CORS | explicit `SANDBOX_ALLOWED_ORIGINS` allowlist, no wildcard; production is same-origin through the proxy |
+| Idempotency | required `Idempotency-Key` on `/place`; replay of the recorded result, `409` on payload reuse, bounded 256-entry session ledger, cleared on reset, lost with the session |
+| Fail-closed readiness | `executionReady` is a required boolean; missing, malformed, loading, errored or invalid provenance all disable creation and trading |
 
-CI (`.github/workflows/ci.yml`) runs all of the above on every push to this branch and `main`:
-formatting, pinned artifact hashes, sandbox unit/API suites, the 14-test real-venue matrix, web
-typecheck/tests/build, SDK + MCP builds/tests, live bearer-auth checks, MCP smoke and
-frontend-session attach E2E, and Playwright against a live sandbox. The pipeline completed green
-for SHA `0923146` ([run 47397739957](https://github.com/Kaikidus717/Tetherline/actions/runs/47397739957)).
-| SDK + RPC MCP TypeScript tests | **30/30** |
-| Devnet deployment | verifiable SBPF v3 build, byte-for-byte hash match |
+See [`docs/PATCH-PROVENANCE.md`](docs/PATCH-PROVENANCE.md) and
+[`docs/SANDBOX.md`](docs/SANDBOX.md) for exact semantics and tests.
 
-## How it is hosted
+---
 
-```text
-Browser ──► tetherline.vercel.app (Next.js terminal)
-                └─ /api/sandbox proxy (allowlisted routes, server-side)
-                       └─► tetherline-sandbox.onrender.com (Docker, free tier)
-                              └─ LiteSVM VM: Phoenix Eternal + Ember + Hawkeye + TETHERLINE
-MCP agent ──► same proxy URL via the sandbox adapter (TETHERLINE_SANDBOX_URL)
-```
 
-The Vercel route handler forwards exactly the allowlisted sandbox routes plus the
-`x-session-id` capability header; the sandbox origin is never called by the browser directly.
-Render ships the four pinned `.so` artifacts inside the image and reports per-artifact integrity
-on `/health`. Provenance is **fail-closed**: if any artifact is missing or mismatched, `/health`
-reports `executionReady: false` and the sandbox refuses session creation (503) until every hash
-verifies.
+## Evidence, not adjectives
 
-Free-tier realities: cold starts after idle (~50 s), sessions live in memory (a restart clears
-them), one instance. The sandbox now requires a server-to-server bearer secret on every route
-except `/health`: set `SANDBOX_AUTH_TOKEN` identically on Render and on Vercel (server-only, never
-`NEXT_PUBLIC_*`). The proxy injects it; browsers never see it. Rate limits are per-process fixed
-windows (6 session creates / 30 commits / 60 simulations / 10 resets per client per minute by
-default) with structured `429` + `Retry-After`. CORS is an explicit allowlist
-(`SANDBOX_ALLOWED_ORIGINS`) with no wildcard.
+Everything below was executed on 2026-12-04. Code commit for the final production evidence:
+**`d49c5ff`**. Documentation commits after it do not change runtime code.
 
-Commit safety: `POST /place` requires an `Idempotency-Key`. The frontend generates one operation
-id per intended order, keeps it while the outcome is pending, and reconciles with it after a
-timeout ("Outcome unknown — reconciling"). The sandbox stores the authoritative committed/rejected
-result in a bounded per-session ledger, so a lost response cannot cause a duplicate order. The
-ledger is in-memory and dies with the session; a restart is reported as an expired session, not
-replayed.
+| Check | Result | Where |
+|---|---|---|
+| Rust sandbox unit tests | **19/19** | `cargo test -p tetherline-sandbox --lib` |
+| Sandbox API (auth, CORS, rate limit, provenance, idempotency) | **28/28** | `cargo test -p tetherline-sandbox --test api -- --test-threads=1` |
+| Real-venue LiteSVM matrix | **14/14** | `cargo test -p tetherline-litesvm --test backend -- --test-threads=1` |
+| Web unit tests | **43/43** | `pnpm --dir web test` |
+| Web production build | pass, 8 routes | `pnpm --dir web build` |
+| SDK unit tests | **22/22** | `pnpm --dir ts test` |
+| MCP unit tests | **14/14** | `pnpm --dir mcp test` |
+| MCP smoke, hosted | **17/17** | [`final-tests/mcp-smoke.txt`](docs/evidence/final-tests/mcp-smoke.txt) |
+| Frontend session → independent MCP attach | **26/26** | [`final-tests/mcp-attach.txt`](docs/evidence/final-tests/mcp-attach.txt) |
+| External agent demo, hosted | **16/16** | [`agent-demo/report.md`](docs/evidence/agent-demo/report.md) |
+| Playwright judge flow + mobile, hosted | **2/2** | [`final-tests/playwright.txt`](docs/evidence/final-tests/playwright.txt) |
+| Live auth boundary | 10/10 | `bash tools/verify-auth.sh` |
+| GitHub Actions (rust, TypeScript, live integration) | **green** | [run 47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) |
 
-Timeouts: browser 65 s per attempt (one jittered retry for safe GETs), Vercel function 120 s
-(upstream 100 s), MCP adapter 5 s readiness + 20 s reads/45 s writes, Rust 120 s per setup/response.
-Render free instances sleep after 15 minutes idle and wake in about a minute: the adapter returns
-a structured `sandbox_warming` response (retry in 30 s) instead of hanging, and the UI keeps
-mutating actions disabled until `/health` is ready. Writes are never retried automatically; an
-unknown outcome is reconciled with its original operation id.
+Production deployments verified at the same commit: Vercel `tetherline-cnro0hsy9` (Ready) and
+Render `dep-dc9hu4bm` (live). Direct unauthenticated `POST /session` to Render returns **401**;
+the same call through the Vercel proxy succeeds because the proxy injects the server secret even
+when the browser sends a bogus `Authorization` header. A production bundle scan of 23 assets found
+**zero** references to the secret.
 
-## Self-host (developers)
+---
 
-Prerequisites: Rust, Solana CLI (`cargo-build-sbf`), Node 24 + corepack. The first test run
-downloads the Phoenix Eternal/Ember/Hawkeye mainnet binaries once and caches them locally.
+## Run it yourself
+
+Prerequisites: Rust, Node 24 + pnpm, and the four pinned `.so` files already committed under
+`sandbox/artifacts/` (no RPC, no Solana toolchain needed for the sandbox tests).
 
 ```bash
 git clone https://github.com/Kaikidus717/Tetherline.git && cd Tetherline
 
-cargo build-sbf --manifest-path programs/tetherline/Cargo.toml
-export TETHERLINE_PROGRAM_SO="$PWD/target/deploy/tetherline_program.so"
-cargo test -p tetherline-litesvm --test backend -- --test-threads=1   # 14 real-venue tests
-
-tools/test-sandbox.sh        # 28 sandbox API tests (incl. auth, CORS, rate limit, idempotency)
-bash tools/verify-auth.sh    # live bearer-auth and public-bind refusal checks
-tools/sandbox.sh             # run the sandbox service (binds loopback by default)
+cargo test -p tetherline-sandbox --lib
+cargo test -p tetherline-sandbox --test api -- --test-threads=1
+cargo test -p tetherline-litesvm --test backend -- --test-threads=1
 
 corepack pnpm install
+corepack pnpm --dir web test
 corepack pnpm --dir mcp build:sandbox
-node mcp/tests/sandbox-smoke.mjs                                      # 17/17 lifecycle checks
-node mcp/tests/attach-e2e.mjs                                         # 26/26 attach/rollback checks
-corepack pnpm --dir web dev                                           # terminal
+node mcp/tests/sandbox-smoke.mjs        # local sandbox must be running
+node mcp/tests/agent-demo.mjs           # writes docs/evidence/agent-demo/
+corepack pnpm --dir web dev
 ```
 
-Sandbox configuration: `SANDBOX_BIND` (defaults to loopback; a non-loopback bind requires
+Sandbox environment: `SANDBOX_BIND` (loopback by default; non-loopback requires
 `SANDBOX_ALLOW_PUBLIC_BIND=1` and `SANDBOX_AUTH_TOKEN`), `SANDBOX_ALLOWED_ORIGINS`,
 `SANDBOX_RATE_{CREATE,SIMULATE,PLACE,RESET}_PER_MIN`, `SANDBOX_IDEMPOTENCY_CAPACITY`,
-`SANDBOX_MAX_SESSIONS`, `SANDBOX_SESSION_TTL_SECS`, `SANDBOX_MAX_{PLACES,SIMULATES,RESETS}`.
-Artifact paths: `TETHERLINE_PROGRAM_SO` and `RISE_SDK_LOCALNET_{ETERNAL,EMBER,HAWKEYE}_SO`.
+`SANDBOX_MAX_{SESSIONS,PLACES,SIMULATES,RESETS}`, `SANDBOX_SESSION_TTL_SECS`. Artifact paths:
+`TETHERLINE_PROGRAM_SO` and `RISE_SDK_LOCALNET_{ETERNAL,EMBER,HAWKEYE}_SO`.
 
-Deploy your own: the root `Dockerfile` builds the sandbox for Render (or any Docker host;
-`render.yaml` is a Blueprint), and the terminal deploys to Vercel with `SANDBOX_API_URL` set to
-your sandbox origin.
+Deployment: Vercel project `tetherline` (root directory `web`) with server-only
+`SANDBOX_API_URL` + `SANDBOX_AUTH_TOKEN`; Render `tetherline-sandbox` (Docker, `/health` check)
+with the same secret. `render.yaml` declares the secret with `sync: false`; see
+[`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md).
 
-## Limits — stated plainly
+---
 
-- Limits apply when an order executes. Price moves, funding, fees, or a stale corridor can still
-  lose money inside the limits. The owner can always trade directly.
-- The devnet program deployment cannot trade: Phoenix and Hawkeye do not exist on devnet. The
-  LiteSVM sandbox is the demo venue; a live venue requires a mainnet deployment hosted outside
-  the U.S.
-- Unaudited. Use small amounts. Claims in this README are limited to what the code and tests
-  prove.
+## The honest limits
 
-## Repository layout
+- **Not live trading.** Phoenix and Hawkeye do not exist on devnet, so the demo venue is LiteSVM
+  running the real mainnet binaries. A live venue needs a mainnet deployment hosted outside the
+  U.S.
+- **Not durable exactly-once.** Sessions and idempotency ledgers are in memory. A Render restart
+  destroys both; a retry reports `session_not_found` / `session_expired` instead of replaying.
+- **Rate limits are per process.** They reset on restart and do not coordinate across instances;
+  volumetric DoS protection belongs to the hosting platform.
+- **One shared service secret.** Rotation requires updating Render and Vercel together.
+- **One market, one fixture.** BTC-PERP with the bundled orderbook and collateral.
+- **Unaudited.** Use small amounts. Every claim here is bounded by the tests linked above.
+
+---
+
+## Repository map
 
 ```text
-programs/tetherline/  Pinocchio program (guarded_order, open/update/close mandate)
-interface/            shared rules, args, PDAs (host + SBF)
-sdk/                  Rust builders + refusal decoder
-sandbox/              Axum + LiteSVM judge service (+ pinned artifacts, Dockerfile at root)
-web/                  Next.js terminal (Overview, Execute, Limits, History, System)
-mcp/                  RPC MCP server + sandbox MCP adapter (13 tools)
-ts/                   @tetherline/sdk (TypeScript)
+programs/tetherline/   Pinocchio program: guarded_order, open/update/close mandate
+interface/             shared rules, args, PDAs (host + SBF)
+sdk/                   Rust builders + refusal decoder
+sandbox/               Axum + LiteSVM judge service, pinned artifacts, Dockerfile at root
+web/                   Next.js terminal (Overview, Execute, Limits, History, System)
+mcp/                   RPC MCP server + sandbox MCP adapter (13 tools) + agent evidence harness
+ts/                    @tetherline/sdk
 tests/tetherline-litesvm/  real-venue LiteSVM matrix
-docs/                 gates, deployments, sandbox details
+docs/                  sandbox contract, provenance, deployments, evidence
 ```
+
+## Artifact provenance
+
+All four binaries are verified at startup and exposed on `/health`:
+
+| Artifact | Program ID | SHA-256 |
+|---|---|---|
+| Phoenix Eternal | `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` | `302004ae6d89b08f905ecda265d3fca77ed43ab30475396c150b3b70b91162f4` |
+| Ember | `EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy` | `cbf33bb02b0f6b30dcc8083e80ee7e3e9565647236b084074fc754aa6753ded0` |
+| Hawkeye | `RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj` | `20ce7b3580d8ead7000778c7f1622c9d1e4df0525e68b39bb34ff6822795dd84` |
+| TETHERLINE | `D9CdXr5gH67ZQtWUnQcvGnk5rY9adyNRRsjpSECFUbDf` | `2775913b70d0d56b91cb5686012410e67f3953cf893bc1c31430c38a537e7d1f` |
+
+A readable mismatch starts a diagnosis-only process (`ok:false`, `executionReady:false`, `503` on
+session creation). A missing or unreadable file fails startup before binding. The frontend treats
+both as closed gates; the backend refuses regardless of what the frontend does.
 

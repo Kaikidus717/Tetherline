@@ -362,6 +362,28 @@ skipped. The older audit below is retained as historical evidence.
   including the 14-test backend matrix, live auth checks, MCP smoke/attach E2E and Playwright
   against a live sandbox. A documentation-only commit after this run does not change test code.
 
+### Cold-start reliability pass (2026-12-04, deployed)
+
+- The MCP adapter now probes `/health` for 5 s before session calls and returns
+  `sandbox_warming` + `retryAfterMs` instead of hanging past a client's ~60 s timeout. Safe GETs
+  retry twice with full-jitter backoff; POSTs are never auto-retried and return `outcome_unknown`
+  with a same-`operationId` reconciliation instruction. The web client mirrors the read policy,
+  shows an explicit warming state, and keeps mutations single-shot. The Vercel proxy budget is
+  120 s (100 s upstream; Hobby permits 300 s).
+- Rust: sandbox unit **19/19**, API **28/28**, real-venue backend **14/14**.
+- TypeScript: web **43/43** (10 files), MCP **14/14** (3 files), SDK **22/22**; web production
+  build passes.
+- Hosted at commit `d49c5ff`: MCP smoke **17/17**, frontend→MCP attach E2E **26/26**, Playwright
+  **2/2**, independent external-agent run **16/16** (report + raw transcript under
+  `docs/evidence/`).
+- Live auth boundary: direct unauthenticated `POST /session` → **401**; the same call through the
+  Vercel proxy with a bogus browser `Authorization` → **200** (the server secret is injected); 23
+  production client assets scanned, **0** secret leaks.
+- GitHub Actions run
+  [47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) for
+  `d49c5ff`: **completed success**.
+- Full reproduction pack: [`EVIDENCE.md`](EVIDENCE.md).
+
 
 ## Validation (2026-12-03 security/test audit, historical)
 

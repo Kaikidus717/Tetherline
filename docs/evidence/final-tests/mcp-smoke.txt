@@ -1,0 +1,21 @@
+[tetherline-mcp-sandbox] sandbox=https://tetherline.vercel.app/api/sandbox transport=stdio preset=default session=created on demand
+[tetherline-mcp-sandbox] stdio ready
+PASS tool inventory (13 tools) — 13 tools
+PASS sandbox_health
+PASS create_session — s-540e438ee7785c5971a4c84a4ee4d92caf0b2992a8cb1dc87baf003911d1db00
+PASS get_limits — maxBaseLotsPerOrder=25
+PASS simulate_order accepted
+PASS execute_order committed
+PASS execute_order replayed the original execution
+PASS replay did not execute a second order
+PASS execute_order requires an operationId
+PASS pause_agent
+PASS resume_agent
+PASS get_margin
+PASS get_position
+PASS current_session
+PASS reset_sandbox
+PASS close_session
+PASS no-session error surfaced
+
+17/17 checks passed
