@@ -6,9 +6,11 @@ import { useState } from "react";
 import { ErrorState } from "@/components/shared/error-state";
 import type { LimitsResponse, Preset, SessionInfo, Side } from "@/lib/api";
 import { defaultPriceFor, type OrderFormValues } from "@/lib/order-form";
+import type { ScenarioDefinition } from "@/lib/scenarios";
 import { cn } from "@/lib/utils";
 
 import { ConfirmOrderDialog } from "./confirm-order-dialog";
+import { ScenarioPresets } from "./scenario-presets";
 import { TicketActions } from "./ticket-actions";
 import { TicketFields } from "./ticket-fields";
 
@@ -55,6 +57,18 @@ export function OrderTicket({
     setConfirmOpen(true);
   });
 
+  const pickScenario = (scenario: ScenarioDefinition) => {
+    form.setValue("side", scenario.side, { shouldDirty: true, shouldValidate: true });
+    form.setValue("numBaseLots", String(scenario.numBaseLots), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    form.setValue("priceInTicks", scenario.priceInTicks, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
   return (
     <section aria-labelledby="order-ticket-heading">
       <div className="border-b border-line px-4 py-3">
@@ -72,6 +86,7 @@ export function OrderTicket({
         ) : null}
 
         <fieldset disabled={!canTrade || busy} className="space-y-4 disabled:opacity-60">
+          <ScenarioPresets onPick={pickScenario} />
           <TicketFields
             form={form}
             session={session}

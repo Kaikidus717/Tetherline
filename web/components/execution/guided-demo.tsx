@@ -49,16 +49,28 @@ export function GuidedDemo({
       aria-label="Execution progress"
       className="rounded-card border border-line bg-surface px-4 py-3"
     >
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+          Demonstration steps
+        </span>
+        <span className="mono text-[10px] text-muted">
+          {current >= 0 ? `Step ${current + 1} of 5` : "Complete"}
+        </span>
+      </div>
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
         {steps.map((step, index) => (
-          <li key={step.label} className="flex items-center gap-2">
+          <li
+            key={step.label}
+            className="flex items-center gap-2"
+            aria-current={index === current ? "step" : undefined}
+          >
             <span
               className={cn(
                 "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium",
                 step.done
                   ? "border-success bg-success/15 text-success"
                   : index === current
-                    ? "border-warning text-warning"
+                    ? "border-warning bg-warning/10 text-warning"
                     : "border-line text-faint",
               )}
               aria-hidden="true"
@@ -71,7 +83,7 @@ export function GuidedDemo({
                 step.done
                   ? "text-ink"
                   : index === current
-                    ? "font-medium text-ink"
+                    ? "font-semibold text-ink"
                     : "text-muted",
               )}
             >

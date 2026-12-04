@@ -9,9 +9,11 @@ import { ExecutionEvidencePanel } from "@/components/execution/execution-evidenc
 import { ExecutionModeToggle } from "@/components/execution/mode-toggle";
 import { GuidedDemo } from "@/components/execution/guided-demo";
 import { ReplayView } from "@/components/execution/replay-view";
+import { ScenarioBoard } from "@/components/execution/scenario-board";
 import { ScenarioSelector } from "@/components/execution/scenario-selector";
 import { TerminalEmpty } from "@/components/execution/terminal-empty";
 import { TerminalWorkspace } from "@/components/execution/terminal-workspace";
+import { VerdictCard } from "@/components/execution/verdict-card";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -221,6 +223,8 @@ function ExecutionPageContent() {
         />
       </div>
 
+      <ScenarioBoard />
+
       {!session ? (
         <TerminalEmpty
           preset={scenario}
@@ -252,6 +256,10 @@ function ExecutionPageContent() {
           </div>
 
           <div className="min-w-0 space-y-4 xl:col-span-8">
+            <VerdictCard
+              evidence={execution.execution ?? execution.simulation}
+              position={position.data}
+            />
             <ExecutionBoundary
               session={session}
               simulation={execution.simulation}
