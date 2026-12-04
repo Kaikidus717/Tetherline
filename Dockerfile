@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # TETHERLINE sandbox service — local LiteSVM only. No RPC, no keys, no funds.
-# Build from the repo root: docker build -f sandbox/Dockerfile -t tetherline-sandbox .
-FROM rust:1.89-bookworm AS builder
+# Build from the repo root: docker build -t tetherline-sandbox .
+FROM rust:1.100-bookworm AS builder
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY interface ./interface
