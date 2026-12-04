@@ -174,11 +174,54 @@ sampling.
   mainnet.
 - Defaults are mainnet addresses; devnet/fork operators must override the program/Phoenix/
   Hawkeye/perp-map/GTI/ATB addresses.
-- No Next.js terminal, replay mode, or JSONL replay verification yet (next phase).
+- No Next.js terminal here — the terminal lives in `web/` and runs against the sandbox service;
+  JSONL replay verification is still deferred.
 - No KMS/HSM signer integration yet; the agent key is a local keypair file.
 - The `findLargestSafeSize` helper currently lives in the SDK, not as a separate MCP tool.
 - Cold-start on a `/mnt/c` WSL checkout can take ~14s because Node loads the Rise/SDK module
   graph across the Windows filesystem. A Linux-native deployment is much faster.
 - Do not claim "first". The Guardrail comparison from the spec has not been independently
   verified against its code.
+
+## Sandbox-backed adapter (`tetherline-mcp-sandbox`)
+
+A second bin in this package connects MCP agents to the **local LiteSVM sandbox service**
+(`tools/sandbox.sh`, `http://127.0.0.1:8787`) instead of a Solana RPC. No keys, no RPC, no funds:
+the adapter mirrors the sandbox HTTP surface one-to-one, so an external agent can drive the full
+TETHERLINE lifecycle while a human watches the `web/` terminal.
+
+```bash
+corepack pnpm --dir mcp build:sandbox        # tsc -p tsconfig.sandbox.json → dist/sandbox/
+node dist/sandbox/index.js                   # stdio; TETHERLINE_MCP_TRANSPORT=http for HTTP
+node tests/sandbox-smoke.mjs                 # 14/14 lifecycle checks against the live sandbox
+```
+
+Client config (Claude Desktop / Cursor / any MCP client):
+
+```json
+{
+  "mcpServers": {
+    "tetherline-sandbox": {
+      "command": "node",
+      "args": ["/absolute/path/to/Tetherline/mcp/dist/sandbox/index.js"],
+      "env": {
+        "TETHERLINE_SANDBOX_URL": "http://127.0.0.1:8787",
+        "TETHERLINE_SESSION_ID": "<session id copied from the terminal status menu>"
+      }
+    }
+  }
+}
+```
+
+Tools: `sandbox_health`, `create_session`, `attach_session`, `current_session`, `get_limits`,
+`get_margin`, `get_position`, `simulate_order`, `execute_order`, `pause_agent`, `resume_agent`,
+`close_session`, `reset_sandbox`. Every session-scoped tool accepts an optional `sessionId`
+override. Env: `TETHERLINE_SANDBOX_URL`, `TETHERLINE_SESSION_ID`, `TETHERLINE_PRESET`,
+`TETHERLINE_SANDBOX_TIMEOUT_MS`, `TETHERLINE_MCP_TRANSPORT`, `MCP_HOST`/`MCP_PORT`/`MCP_PATH`.
+
+`attach_session` is the demo keystone: start a session in the terminal, copy the session id from
+the header status menu, give it to the agent, and the terminal observes the agent's orders —
+commits and atomic rollbacks included. See the root README §"Judge flow: bring your own MCP
+agent" for the full walkthrough and the 10-pass/10-fail scenario script.
+
 

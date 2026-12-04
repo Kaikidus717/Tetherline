@@ -3,10 +3,10 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Copy } from "lucide-react";
 
 import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, shortRef } from "@/lib/format";
 import { navItems } from "@/lib/navigation";
 import { useSessionStore } from "@/lib/stores/session-store";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ function StatusMenu() {
   const agent = useAgentState();
   const health = useHealthQuery();
   const session = useSessionStore((state) => state.session);
+  const sessionId = useSessionStore((state) => state.sessionId);
   const label = useSessionStore((state) => state.label);
   const sandbox = health.isLoading
     ? "Checking"
@@ -77,6 +78,26 @@ function StatusMenu() {
                   : "None"}
               </dd>
             </div>
+            {sessionId ? (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted">Session ID</dt>
+                <dd className="flex min-w-0 items-center gap-1.5">
+                  <span className="mono truncate text-[12px] text-ink" title={sessionId}>
+                    {shortRef(sessionId, 8, 6)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Copy session ID"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint transition-colors hover:bg-background hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(sessionId);
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </dd>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3">
               <dt className="text-muted">Agent</dt>
               <dd className={cn("font-medium", toneStyles[agent.tone].text)}>{agent.label}</dd>

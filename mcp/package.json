@@ -4,14 +4,19 @@
   "description": "TETHERLINE MCP server for bounded Phoenix perp execution",
   "type": "module",
   "bin": {
-    "tetherline-mcp": "./dist/index.js"
+    "tetherline-mcp": "./dist/index.js",
+    "tetherline-mcp-sandbox": "./dist/sandbox/index.js"
   },
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "build:sandbox": "tsc -p tsconfig.sandbox.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:sandbox": "tsc -p tsconfig.sandbox.json --noEmit",
     "start": "node dist/index.js",
+    "start:sandbox": "node dist/sandbox/index.js",
     "dev": "tsx src/index.ts",
+    "dev:sandbox": "tsx src/sandbox/index.ts",
     "test": "vitest run"
   },
   "dependencies": {
