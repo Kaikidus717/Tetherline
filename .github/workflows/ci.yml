@@ -64,6 +64,10 @@ jobs:
         run: pnpm --dir web test
       - name: Web production build
         run: pnpm --dir web build
+      - name: Build SDK (required for MCP type resolution)
+        run: pnpm --dir ts build
+      - name: SDK typecheck and unit tests
+        run: pnpm --dir ts typecheck && pnpm --dir ts test
       - name: MCP typecheck (both servers)
         run: pnpm --dir mcp typecheck && pnpm --dir mcp typecheck:sandbox
       - name: MCP build (sandbox adapter for E2E)
