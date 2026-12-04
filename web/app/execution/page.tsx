@@ -1,11 +1,14 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { ExecutionBoundary } from "@/components/execution/execution-boundary";
 import { ExecutionEvidencePanel } from "@/components/execution/execution-evidence-panel";
+import { ExecutionModeToggle } from "@/components/execution/mode-toggle";
 import { GuidedDemo } from "@/components/execution/guided-demo";
+import { ReplayView } from "@/components/execution/replay-view";
 import { ScenarioSelector } from "@/components/execution/scenario-selector";
 import { TerminalEmpty } from "@/components/execution/terminal-empty";
 import { TerminalWorkspace } from "@/components/execution/terminal-workspace";
@@ -28,6 +31,24 @@ const presetLabel: Record<Preset, string> = {
 };
 
 export default function ExecutionPage() {
+  return (
+    <Suspense
+      fallback={<div className="panel min-h-[360px]" aria-label="Loading execution terminal" />}
+    >
+      <ExecutionModeGate />
+    </Suspense>
+  );
+}
+
+function ExecutionModeGate() {
+  const params = useSearchParams();
+  if (params.get("mode") === "replay") {
+    return <ReplayView />;
+  }
+  return <ExecutionPageContent />;
+}
+
+function ExecutionPageContent() {
   const session = useSessionStore((state) => state.session);
   const sessionId = useSessionStore((state) => state.sessionId);
   const sessionPreset = useSessionStore((state) => state.preset);
@@ -118,16 +139,19 @@ export default function ExecutionPage() {
         title="Execute"
         subtitle="Test an order, then commit it or watch it roll back."
         actions={
-          session ? (
-            <Button
-              variant="secondary"
-              onClick={() => setResetOpen(true)}
-              loading={actions.reset.isPending}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset simulation
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <ExecutionModeToggle mode="live" />
+            {session ? (
+              <Button
+                variant="secondary"
+                onClick={() => setResetOpen(true)}
+                loading={actions.reset.isPending}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset simulation
+              </Button>
+            ) : null}
+          </div>
         }
       />
 

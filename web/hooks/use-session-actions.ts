@@ -13,6 +13,7 @@ import {
   type Preset,
   type SessionResponse,
 } from "@/lib/api";
+import { friendlyErrorMessage, isBusyError } from "@/lib/api/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { useSessionStore } from "@/lib/stores/session-store";
 
@@ -22,8 +23,7 @@ const presetLabel: Record<Preset, string> = {
 };
 
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  return "The sandbox request failed.";
+  return friendlyErrorMessage(error);
 }
 
 export function useSessionActions() {
@@ -53,9 +53,12 @@ export function useSessionActions() {
       queryClient.invalidateQueries({ queryKey: queryKeys.health });
       toast.success(`Sandbox session started — ${presetLabel[response.session.preset]}`);
     },
-    onError: (error) => {
+    onError: (error, preset) => {
       toast.error("Could not start sandbox session", {
         description: errorMessage(error),
+        ...(isBusyError(error)
+          ? { action: { label: "Retry", onClick: () => create.mutate(preset) } }
+          : {}),
       });
     },
   });
@@ -90,9 +93,12 @@ export function useSessionActions() {
       queryClient.invalidateQueries({ queryKey: queryKeys.health });
       toast.success(`Sandbox session started — ${presetLabel[response.session.preset]}`);
     },
-    onError: (error) => {
+    onError: (error, preset) => {
       toast.error("Could not switch sandbox scenario", {
         description: errorMessage(error),
+        ...(isBusyError(error)
+          ? { action: { label: "Retry", onClick: () => restart.mutate(preset) } }
+          : {}),
       });
     },
   });
@@ -130,6 +136,9 @@ export function useSessionActions() {
     onError: (error) => {
       toast.error("Sandbox reset failed", {
         description: errorMessage(error),
+        ...(isBusyError(error)
+          ? { action: { label: "Retry", onClick: () => reset.mutate() } }
+          : {}),
       });
     },
   });

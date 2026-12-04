@@ -11,9 +11,11 @@ export function useHealthQuery() {
     queryKey: queryKeys.health,
     queryFn: getHealth,
     staleTime: 5_000,
-    // The API client performs one bounded retry for safe GETs; do not stack
-    // more retries on top. The refetch interval keeps readiness fresh.
-    retry: 0,
+    // Three bounded retries with exponential backoff + jitter (Step 1). The
+    // status component shows elapsed warming time while these run.
+    retry: 3,
+    retryDelay: (attempt) =>
+      Math.min(1_000 * 2 ** attempt + Math.random() * 500, 8_000),
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });

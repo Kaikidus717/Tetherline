@@ -1,4 +1,5 @@
 import { MobileBottomNav } from "./mobile-bottom-nav";
+import { SandboxStatus } from "./sandbox-status";
 import { SimulationNotice } from "./simulation-notice";
 import { SiteHeader } from "./site-header";
 
@@ -13,6 +14,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <SiteHeader />
       <SimulationNotice />
+      <SandboxStatus />
       <main
         id="main-content"
         tabIndex={-1}

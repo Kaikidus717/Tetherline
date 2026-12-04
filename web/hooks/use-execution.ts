@@ -14,6 +14,7 @@ import {
   type OrderResponse,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { friendlyErrorMessage, isBusyError } from "@/lib/api/errors";
 import { useHistoryStore } from "@/lib/stores/history-store";
 import { useSessionStore } from "@/lib/stores/session-store";
 
@@ -89,13 +90,18 @@ export function useExecution() {
         });
       }
     },
-    onError: (error) => {
+    onError: (error, request) => {
       const normalized =
         error instanceof ApiError
           ? error
           : new ApiError("unknown", "Simulation request failed.");
       setLastError(normalized);
-      toast.error("Simulation request failed", { description: normalized.message });
+      toast.error("Simulation request failed", {
+        description: friendlyErrorMessage(normalized),
+        ...(isBusyError(normalized)
+          ? { action: { label: "Retry", onClick: () => simulate.mutate(request) } }
+          : {}),
+      });
     },
   });
 
@@ -150,7 +156,12 @@ export function useExecution() {
       } else {
         setOutcomeUnknown(false);
         setPendingOperation(null);
-        toast.error("Execution request failed", { description: normalized.message });
+        toast.error("Execution request failed", {
+          description: friendlyErrorMessage(normalized),
+          ...(isBusyError(normalized)
+            ? { action: { label: "Retry", onClick: () => place.mutate(operation) } }
+            : {}),
+        });
       }
     },
   });

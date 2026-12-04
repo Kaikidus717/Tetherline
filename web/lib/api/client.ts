@@ -39,6 +39,8 @@ interface RequestOptions {
   sessionId?: string;
   /** Stable id for a committing operation; reused verbatim for reconciliation. */
   idempotencyKey?: string;
+  /** GET retry budget. Health uses 0 and lets the query layer back off. */
+  retries?: number;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -67,7 +69,12 @@ export async function apiRequest<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const method = options.method ?? "GET";
-  const attempts = method === "GET" ? READ_ATTEMPTS : 1;
+  const attempts =
+    method === "GET"
+      ? options.retries === undefined
+        ? READ_ATTEMPTS
+        : 1 + Math.max(0, options.retries)
+      : 1;
   let lastError: ApiError | undefined;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -152,7 +159,16 @@ async function requestOnce<T>(
       const safeMessage = SESSION_ERROR_CODES.has(code)
         ? "The sandbox session is no longer active. Start a new session."
         : message;
-      throw new ApiError(code, safeMessage, response.status);
+      const retryAfterHeader = response.headers.get("retry-after");
+      const retryAfterSeconds = retryAfterHeader
+        ? Math.min(Number.parseInt(retryAfterHeader, 10) || 0, 60)
+        : undefined;
+      throw new ApiError(
+        code,
+        safeMessage,
+        response.status,
+        retryAfterSeconds ? { retryAfterSeconds } : undefined,
+      );
     }
     throw new ApiError(
       "http_error",
