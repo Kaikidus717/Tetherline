@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { BulletBars } from "@/components/charts/bullet-bars";
 import { Donut } from "@/components/charts/donut";
-import { EnforcementDiagram } from "@/components/charts/enforcement-diagram";
 import { FloorBars } from "@/components/charts/floor-bars";
 import { KpiTile } from "@/components/shared/kpi-tile";
 import type {
@@ -271,8 +270,6 @@ export function SessionOverview({
         </div>
         <MarginPanel session={session} margin={margin} />
       </section>
-
-      <EnforcementDiagram />
 
       <section className="panel min-w-0" aria-labelledby="activity-heading">
         <div className="panel-header">
