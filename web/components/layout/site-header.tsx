@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronDown, Copy } from "lucide-react";
 
 import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
+import { useAgentActivity } from "@/hooks/use-agent-activity";
 import { formatDuration, shortRef } from "@/lib/format";
 import { navItems } from "@/lib/navigation";
 import { useSessionStore } from "@/lib/stores/session-store";
@@ -15,19 +16,43 @@ import { BrandWordmark } from "./brand-wordmark";
 
 type AgentState = {
   label: string;
+  short: string;
   tone: "success" | "warning" | "danger" | "neutral";
+  lastActionAt: number | null;
 };
 
 function useAgentState(): AgentState {
   const session = useSessionStore((state) => state.session);
   const { limits } = useSandboxQueries();
+  const activity = useAgentActivity();
 
-  if (!session) return { label: "No agent", tone: "neutral" };
-  if (limits.isLoading) return { label: "Syncing", tone: "neutral" };
-  if (limits.isError) return { label: "Unavailable", tone: "danger" };
-  if (limits.data?.expired) return { label: "Expired", tone: "danger" };
-  if (limits.data?.paused) return { label: "Paused", tone: "warning" };
-  return { label: "Active", tone: "success" };
+  if (!session) {
+    return { label: "Agent: not connected", short: "Not connected", tone: "neutral", lastActionAt: null };
+  }
+  if (limits.isLoading) {
+    return { label: "Agent: syncing", short: "Syncing", tone: "neutral", lastActionAt: null };
+  }
+  if (limits.isError) {
+    return { label: "Agent: unavailable", short: "Unavailable", tone: "danger", lastActionAt: null };
+  }
+  if (limits.data?.expired) {
+    return { label: "Agent: expired", short: "Expired", tone: "danger", lastActionAt: null };
+  }
+  if (limits.data?.paused) {
+    return { label: "Agent: paused", short: "Paused", tone: "warning", lastActionAt: null };
+  }
+  const recent =
+    activity.lastExternalActionAt !== null &&
+    Date.now() - activity.lastExternalActionAt < 15 * 60_000;
+  if (recent) {
+    return {
+      label: "Agent connected",
+      short: "Connected",
+      tone: "success",
+      lastActionAt: activity.lastExternalActionAt,
+    };
+  }
+  return { label: "Agent: ready", short: "Ready", tone: "neutral", lastActionAt: null };
 }
 
 const toneStyles: Record<AgentState["tone"], { dot: string; text: string }> = {
@@ -53,15 +78,19 @@ function StatusMenu() {
 
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md border border-control/70 bg-elevated/60 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <DropdownMenu.Trigger
+        aria-label={agent.label}
+        className="inline-flex h-11 max-w-[190px] shrink-0 items-center gap-2 rounded-md border border-control/70 bg-elevated/60 px-2.5 text-[12.5px] font-medium text-ink transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-9 sm:px-3"
+      >
         <span
-          className={cn("h-2 w-2 rounded-full", toneStyles[agent.tone].dot)}
+          className={cn("h-2 w-2 shrink-0 rounded-full", toneStyles[agent.tone].dot)}
           aria-hidden="true"
         />
-        <span role="status" aria-live="polite">
-          {agent.label}
+        <span role="status" aria-live="polite" className="min-w-0 truncate">
+          <span className="xl:hidden">{agent.short}</span>
+          <span className="hidden xl:inline">{agent.label}</span>
         </span>
-        <ChevronDown className="h-3.5 w-3.5 text-faint" aria-hidden="true" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -102,6 +131,14 @@ function StatusMenu() {
               <dt className="text-muted">Agent</dt>
               <dd className={cn("font-medium", toneStyles[agent.tone].text)}>{agent.label}</dd>
             </div>
+            {agent.lastActionAt ? (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-muted">Last external action</dt>
+                <dd className="mono text-[12px] text-ink">
+                  {Math.max(1, Math.round((Date.now() - agent.lastActionAt) / 1000))}s ago
+                </dd>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-3">
               <dt className="text-muted">Service</dt>
               <dd className="text-right text-ink">
@@ -123,11 +160,11 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur">
-      <div className="relative mx-auto flex h-16 w-full max-w-[1440px] items-center gap-6 px-4 sm:px-8">
-        <BrandWordmark className="shrink-0 max-md:absolute max-md:left-1/2 max-md:top-1/2 max-md:-translate-x-1/2 max-md:-translate-y-1/2" />
+      <div className="relative mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:gap-6 sm:px-8">
+        <BrandWordmark className="shrink-0" />
 
-        <div className="ml-auto flex min-w-0 items-center gap-7">
-          <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
+        <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-4 xl:gap-7">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-4 md:flex xl:gap-7">
             {navItems.map((item) => {
               const active =
                 item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

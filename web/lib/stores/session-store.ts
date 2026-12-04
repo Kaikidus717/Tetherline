@@ -16,6 +16,8 @@ export interface SessionState {
   label: string | null;
   startedAt: number | null;
   lastTouch: number | null;
+  /** Last browser-initiated action; used to distinguish external MCP activity. */
+  lastLocalActionAt: number | null;
   setFromSessionResponse: (response: SessionResponse) => void;
   setFromReset: (response: ResetResponse) => void;
   clearSession: () => void;
@@ -33,6 +35,7 @@ export const useSessionStore = create<SessionState>((set) => ({
   label: null,
   startedAt: null,
   lastTouch: null,
+  lastLocalActionAt: null,
   setFromSessionResponse: (response) => {
     sessionSequence += 1;
     set({
@@ -60,7 +63,8 @@ export const useSessionStore = create<SessionState>((set) => ({
       label: null,
       startedAt: null,
       lastTouch: null,
+      lastLocalActionAt: null,
     });
   },
-  touch: () => set({ lastTouch: Date.now() }),
+  touch: () => set({ lastTouch: Date.now(), lastLocalActionAt: Date.now() }),
 }));

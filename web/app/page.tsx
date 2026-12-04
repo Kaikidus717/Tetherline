@@ -7,6 +7,7 @@ import { useState } from "react";
 import { EnforcementDiagram } from "@/components/charts/enforcement-diagram";
 import { ConnectPanel } from "@/components/command/connect-panel";
 import { DemoHero } from "@/components/command/demo-hero";
+import { AgentConnectPanel } from "@/components/command/agent-connect-panel";
 import { ProofStrip } from "@/components/command/proof-strip";
 import { SessionOverview } from "@/components/command/session-overview";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -103,6 +104,7 @@ export default function CommandCenterPage() {
 
       <EnforcementDiagram highlight={highlight} />
       <ProofStrip />
+      <AgentConnectPanel />
 
       {session ? (
         <SessionOverview

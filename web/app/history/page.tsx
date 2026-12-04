@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useHistoryStore } from "@/lib/stores/history-store";
+import { useAgentActivityStore } from "@/lib/stores/agent-activity";
 
 export default function HistoryPage() {
   return (
@@ -24,6 +25,7 @@ export default function HistoryPage() {
 
 function HistoryContent() {
   const records = useHistoryStore((state) => state.records);
+  const activity = useAgentActivityStore();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -89,6 +91,21 @@ function HistoryContent() {
           lost on reload or a new session. They are not a permanent server-side audit log.
         </p>
       </div>
+
+      {activity.lastExternalActionAt ? (
+        <div className="flex items-start gap-2.5 border border-line border-l-2 border-l-success bg-success/[0.04] px-3 py-2.5">
+          <span className="mt-1 h-1.5 w-1.5 shrink-0 bg-success" aria-hidden="true" />
+          <p className="text-[11px] leading-5 text-muted">
+            <span className="font-medium text-ink">Agent activity detected.</span> An external MCP
+            request changed ordersUsed to {activity.ordersUsed} at{" "}
+            <span className="mono">
+              {new Date(activity.lastExternalActionAt).toISOString().slice(11, 19)} UTC
+            </span>
+            . The sandbox API does not expose that request&rsquo;s side, size or price, so no order
+            row is fabricated.
+          </p>
+        </div>
+      ) : null}
 
       <div className="grid items-start gap-4 xl:grid-cols-12">
         <section className="panel min-w-0 xl:col-span-8" aria-labelledby="records-heading">
