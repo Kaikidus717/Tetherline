@@ -93,7 +93,7 @@ export default function CommandCenterPage() {
             />
           </div>
           <div className="space-y-4 xl:col-span-5">
-            <EnforcementDiagram />
+            <EnforcementDiagram variant="vertical" />
           </div>
         </div>
       )}
