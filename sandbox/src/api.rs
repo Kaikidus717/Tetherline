@@ -9,7 +9,6 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use tower_http::cors::CorsLayer;
 
 use crate::dto::{
     CloseResponse, CreateSessionRequest, HealthDto, LimitsResponse, MandateStatusResponse,
@@ -23,8 +22,9 @@ struct AppState {
     manager: Arc<SessionManager>,
 }
 
-pub fn router(manager: Arc<SessionManager>) -> Router {
-    Router::new()
+pub fn router(manager: Arc<SessionManager>, guard: crate::auth::Guard) -> Router {
+    let cors = guard.cors_layer();
+    let app = Router::new()
         .route("/health", get(health))
         .route("/session", post(create_session))
         .route("/limits", get(limits))
@@ -37,8 +37,15 @@ pub fn router(manager: Arc<SessionManager>) -> Router {
         .route("/close", post(close))
         .route("/reset", post(reset))
         .layer(DefaultBodyLimit::max(16 * 1024))
-        .layer(CorsLayer::permissive())
-        .with_state(AppState { manager })
+        .layer(axum::middleware::from_fn_with_state(
+            guard.clone(),
+            crate::auth::guard_middleware,
+        ))
+        .with_state(AppState { manager });
+    match cors {
+        Some(layer) => app.layer(layer),
+        None => app,
+    }
 }
 
 async fn health(State(state): State<AppState>) -> Json<HealthDto> {
@@ -96,9 +103,10 @@ async fn place(
     payload: Result<Json<OrderRequest>, JsonRejection>,
 ) -> ApiResult<OrderResponse> {
     let id = session_id(&headers)?;
+    let key = idempotency_key(&headers)?;
     let request = parse_json(payload)?;
     validate_order(&request)?;
-    Ok(Json(state.manager.place(&id, request).await?))
+    Ok(Json(state.manager.place(&id, request, key).await?))
 }
 
 async fn pause(
@@ -136,6 +144,26 @@ fn session_id(headers: &HeaderMap) -> Result<String, ApiError> {
         .ok_or_else(|| ApiError::bad_request("missing x-session-id header"))?;
     if value.len() > 128 {
         return Err(ApiError::bad_request("x-session-id is too long"));
+    }
+    Ok(value.to_string())
+}
+
+fn idempotency_key(headers: &HeaderMap) -> Result<String, ApiError> {
+    let value = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(ApiError::idempotency_key_required)?;
+    if value.len() > 128 {
+        return Err(ApiError::bad_request(
+            "Idempotency-Key is too long (max 128 characters)",
+        ));
+    }
+    if !value.chars().all(|c| c.is_ascii_graphic()) {
+        return Err(ApiError::bad_request(
+            "Idempotency-Key must contain printable ASCII characters only",
+        ));
     }
     Ok(value.to_string())
 }

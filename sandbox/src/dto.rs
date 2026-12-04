@@ -55,6 +55,29 @@ enum U64Value {
     String(String),
 }
 
+impl OrderRequest {
+    /// Canonical fingerprint of the fields that determine execution semantics.
+    ///
+    /// Defaults match `execution.rs` (`None` becomes 0), so `null` and an
+    /// explicit `0` fingerprint identically. This value is stored in the
+    /// idempotency ledger: the same operation id may only ever replay the exact
+    /// same intended order.
+    pub fn fingerprint(&self) -> String {
+        let side = match self.side {
+            SideDto::Bid => "bid",
+            SideDto::Ask => "ask",
+        };
+        format!(
+            "{side}|{}|{}|{}|{}|{}",
+            self.num_base_lots,
+            self.price_in_ticks,
+            self.last_valid_slot.unwrap_or(0),
+            self.match_limit.unwrap_or(0),
+            self.min_base_lots_to_fill.unwrap_or(0),
+        )
+    }
+}
+
 impl U64Value {
     fn into_u64(self) -> Result<u64, String> {
         match self {

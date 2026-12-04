@@ -32,7 +32,13 @@ const check = (label, pass, extra = "") => {
 const call = async (name, args = {}) => {
   const response = await client.callTool({ name, arguments: args });
   const text = response.content?.find((item) => item.type === "text")?.text ?? "{}";
-  return { payload: JSON.parse(text), isError: response.isError === true };
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    payload = { raw: text };
+  }
+  return { payload, isError: response.isError === true };
 };
 
 try {
@@ -61,11 +67,42 @@ try {
   result = await call("simulate_order", { side: "bid", numBaseLots: 5, priceInTicks: price });
   check("simulate_order accepted", result.payload.response?.accepted === true);
 
-  result = await call("execute_order", { side: "bid", numBaseLots: 1, priceInTicks: price });
+  const operationId = `smoke-${Date.now()}-order`;
+  result = await call("execute_order", {
+    side: "bid",
+    numBaseLots: 1,
+    priceInTicks: price,
+    operationId,
+  });
+  const signature = result.payload.response?.execution?.signature;
   check(
     "execute_order committed",
     result.payload.response?.accepted === true &&
-      result.payload.response?.execution?.committed === true,
+      result.payload.response?.execution?.committed === true &&
+      result.payload.operationId === operationId,
+  );
+
+  // The same operation id and payload must replay the stored result.
+  result = await call("execute_order", {
+    side: "bid",
+    numBaseLots: 1,
+    priceInTicks: price,
+    operationId,
+  });
+  check(
+    "execute_order replayed the original execution",
+    result.payload.response?.execution?.signature === signature,
+  );
+  result = await call("get_limits");
+  check(
+    "replay did not execute a second order",
+    result.payload.limits?.mandate?.ordersUsed === "1",
+  );
+
+  result = await call("execute_order", { side: "bid", numBaseLots: 1, priceInTicks: price });
+  check(
+    "execute_order requires an operationId",
+    result.isError === true,
   );
 
   result = await call("pause_agent");

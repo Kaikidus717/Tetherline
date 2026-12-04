@@ -16,12 +16,12 @@ export interface SandboxMcpConfig {
 export function loadSandboxConfig(env: NodeJS.ProcessEnv = process.env): SandboxMcpConfig {
   const preset: SandboxPreset =
     env.TETHERLINE_PRESET?.trim().toLowerCase() === "risk_breach" ? "risk_breach" : "default";
-  const timeout = Number.parseInt(env.TETHERLINE_SANDBOX_TIMEOUT_MS ?? "30000", 10);
+  const timeout = Number.parseInt(env.TETHERLINE_SANDBOX_TIMEOUT_MS ?? "55000", 10);
   return {
     baseUrl: (env.TETHERLINE_SANDBOX_URL?.trim() || "http://127.0.0.1:8787").replace(/\/+$/, ""),
     initialSessionId: env.TETHERLINE_SESSION_ID?.trim() || undefined,
     defaultPreset: preset,
-    timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 30000,
+    timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 55000,
     transport:
       env.TETHERLINE_MCP_TRANSPORT?.trim().toLowerCase() === "http" ? "http" : "stdio",
     host: env.MCP_HOST?.trim() || "127.0.0.1",

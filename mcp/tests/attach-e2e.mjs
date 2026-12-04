@@ -47,7 +47,13 @@ const client = new Client({ name: "tetherline-attach-e2e", version: "0.1.0" });
 const call = async (name, args = {}) => {
   const response = await client.callTool({ name, arguments: args });
   const text = response.content?.find((item) => item.type === "text")?.text ?? "{}";
-  return { payload: JSON.parse(text), isError: response.isError === true };
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    payload = { raw: text };
+  }
+  return { payload, isError: response.isError === true };
 };
 
 try {
@@ -60,6 +66,7 @@ try {
   await client.connect(transport);
   let r = await call("attach_session", { sessionId });
   check("MCP attaches to frontend session", r.payload.sessionId === sessionId);
+  check("attach does not invent preset metadata", r.payload.preset === null);
   r = await call("current_session");
   check("current_session matches attached id", r.payload.sessionId === sessionId);
   r = await call("get_limits", { sessionId });
@@ -73,7 +80,13 @@ try {
   // 4. Compliant order: simulate then execute through MCP.
   r = await call("simulate_order", { side: "bid", numBaseLots: 5, priceInTicks: maxBuy });
   check("MCP simulate accepted", r.payload.response.accepted === true);
-  r = await call("execute_order", { side: "bid", numBaseLots: 1, priceInTicks: maxBuy });
+  const orderOperationId = `attach-${Date.now()}-order`;
+  r = await call("execute_order", {
+    side: "bid",
+    numBaseLots: 1,
+    priceInTicks: maxBuy,
+    operationId: orderOperationId,
+  });
   const committed = r.payload.response;
   check(
     "MCP execute committed",
@@ -83,6 +96,25 @@ try {
   // 5. Independent verification through the sandbox API.
   const after = await api("GET", "/limits", sessionId);
   check("independent read shows ordersUsed=1", after.mandate.ordersUsed === "1");
+
+  // 5b. Retrying with the SAME operation id must replay, not execute again.
+  r = await call("execute_order", {
+    side: "bid",
+    numBaseLots: 1,
+    priceInTicks: maxBuy,
+    operationId: orderOperationId,
+  });
+  const replayed = r.payload.response;
+  const afterReplay = await api("GET", "/limits", sessionId);
+  check(
+    "MCP forwards the same operation id and replays the result",
+    r.payload.operationId === orderOperationId &&
+      replayed.execution.signature === committed.execution.signature,
+  );
+  check(
+    "independent read after replay still shows ordersUsed=1",
+    afterReplay.mandate.ordersUsed === "1",
+  );
 
   // 6. Risk-breach session: attach + attempt + rollback evidence.
   const breach = await api("POST", "/session", undefined, { preset: "risk_breach" });
@@ -95,6 +127,7 @@ try {
     side: "bid",
     numBaseLots: 1,
     priceInTicks: breachPrice,
+    operationId: `attach-${Date.now()}-breach`,
     sessionId: breachId,
   });
   const rejected = r.payload.response;
@@ -113,7 +146,24 @@ try {
   const breachAfter = await api("GET", "/limits", breachId);
   check("independent read confirms ordersUsed=0", breachAfter.mandate.ordersUsed === "0");
 
-  // 7. Cleanup: close active (breach) then the explicit default session.
+  // 7. Cross-session safety: resetting or closing a different session must not
+  // replace or clear the active session.
+  const extra = await api("POST", "/session", undefined, { preset: "default" });
+  const extraId = extra.session.sessionId;
+  r = await call("reset_sandbox", { sessionId: extraId });
+  check(
+    "resetting another session keeps the active session",
+    r.payload.activeSessionId === breachId && r.payload.resetSessionId === extraId,
+  );
+  r = await call("close_session", { sessionId: extraId });
+  check(
+    "closing an inactive session keeps the active session",
+    r.payload.activeSessionId === breachId,
+  );
+  r = await call("current_session");
+  check("active session survives inactive reset/close", r.payload.sessionId === breachId);
+
+  // 8. Cleanup: close active (breach) then the explicit default session.
   r = await call("close_session");
   check("close active session", r.payload.closedSessionId === breachId);
   r = await call("current_session");

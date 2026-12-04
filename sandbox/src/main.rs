@@ -75,9 +75,17 @@ async fn run() -> Result<(), tetherline_sandbox::error::ApiError> {
         std::env::var("SANDBOX_ALLOW_PUBLIC_BIND").as_deref(),
         Ok("1") | Ok("true")
     );
-    tetherline_sandbox::validate_bind(bind, allow_public)
+    let guard = tetherline_sandbox::Guard::from_env();
+    tetherline_sandbox::check_startup(bind, allow_public, guard.token_present())
         .map_err(tetherline_sandbox::error::ApiError::bad_request)?;
-    let app = router(Arc::clone(&manager));
+    if !guard.token_present() {
+        eprintln!(
+            "[tetherline-sandbox] WARNING development mode: SANDBOX_AUTH_TOKEN is not set; \
+             loopback requests are unauthenticated. Set the shared secret for any hosted \
+             deployment."
+        );
+    }
+    let app = router(Arc::clone(&manager), guard);
     let listener = tokio::net::TcpListener::bind(bind).await.map_err(|error| {
         tetherline_sandbox::error::ApiError::unavailable(format!("cannot bind {bind}: {error}"))
     })?;
@@ -86,7 +94,12 @@ async fn run() -> Result<(), tetherline_sandbox::error::ApiError> {
         "[tetherline-sandbox] listening on http://{bind} (mode=litesvm live=false sessions={})",
         manager.max_sessions()
     );
-    axum::serve(listener, app).await.map_err(|error| {
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .map_err(|error| {
         tetherline_sandbox::error::ApiError::internal(format!("server error: {error}"))
     })
 }

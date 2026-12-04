@@ -202,10 +202,30 @@ mod tests {
         expected: &'a [String; 4],
     ) -> Vec<(&'static str, &'static str, &'a Path, &'a str)> {
         vec![
-            ("Phoenix Eternal", "pid-phoenix", paths[0].as_path(), expected[0].as_str()),
-            ("Ember", "pid-ember", paths[1].as_path(), expected[1].as_str()),
-            ("Hawkeye", "pid-hawkeye", paths[2].as_path(), expected[2].as_str()),
-            ("TETHERLINE", "pid-tetherline", tetherline.as_path(), expected[3].as_str()),
+            (
+                "Phoenix Eternal",
+                "pid-phoenix",
+                paths[0].as_path(),
+                expected[0].as_str(),
+            ),
+            (
+                "Ember",
+                "pid-ember",
+                paths[1].as_path(),
+                expected[1].as_str(),
+            ),
+            (
+                "Hawkeye",
+                "pid-hawkeye",
+                paths[2].as_path(),
+                expected[2].as_str(),
+            ),
+            (
+                "TETHERLINE",
+                "pid-tetherline",
+                tetherline.as_path(),
+                expected[3].as_str(),
+            ),
         ]
     }
 
@@ -281,7 +301,10 @@ mod tests {
         ];
         let entries = entries_for(&files, &tetherline, &expected);
         let artifacts = verify_entries(&entries).expect("readable files");
-        assert!(!artifacts[3].matches_expected, "wrong TETHERLINE hash must mismatch");
+        assert!(
+            !artifacts[3].matches_expected,
+            "wrong TETHERLINE hash must mismatch"
+        );
         assert!(!artifacts_all_verified(&artifacts), "gate must stay closed");
     }
 

@@ -3,26 +3,24 @@
 use std::net::SocketAddr;
 
 pub mod api;
+pub mod auth;
 pub mod dto;
 pub mod error;
 pub mod execution;
+pub mod idempotency;
 pub mod provenance;
 pub mod session;
 
 pub use api::router;
+pub use auth::{Guard, check_startup};
 pub use provenance::ArtifactSet;
 pub use session::{SessionConfig, SessionManager};
 
 /// Refuse a non-loopback listen address unless the operator explicitly opts in.
 ///
-/// The service has no authentication, so a public bind is only acceptable
-/// behind an authenticated reverse proxy with per-IP rate limiting.
+/// This legacy helper assumes a service credential is present. The binary uses
+/// [`auth::check_startup`] with the real token state so a public bind without
+/// `SANDBOX_AUTH_TOKEN` is refused.
 pub fn validate_bind(bind: SocketAddr, allow_public: bool) -> Result<(), String> {
-    if bind.ip().is_loopback() || allow_public {
-        return Ok(());
-    }
-    Err(format!(
-        "refusing non-loopback SANDBOX_BIND {bind}: the sandbox has no authentication. \
-         Set SANDBOX_ALLOW_PUBLIC_BIND=1 only behind an authenticated, rate-limited proxy"
-    ))
+    auth::check_startup(bind, allow_public, true)
 }

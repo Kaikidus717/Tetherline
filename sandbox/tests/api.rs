@@ -1,6 +1,7 @@
 //! Sandbox integration tests against the real LiteSVM fixture.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::{
     Router,
@@ -17,6 +18,8 @@ fn test_config() -> SessionConfig {
         ttl: std::time::Duration::from_secs(120),
         max_sessions: 8,
         max_places: 20,
+        idempotency_capacity: 32,
+
         max_simulates: 20,
         max_resets: 5,
     }
@@ -33,7 +36,10 @@ fn test_app_with(config: SessionConfig) -> Router {
             "sandbox tests require Phoenix Eternal, Ember, Hawkeye and TETHERLINE artifacts: {error}"
         )
     });
-    router(Arc::new(SessionManager::new(config, Arc::new(artifacts))))
+    router(
+        Arc::new(SessionManager::new(config, Arc::new(artifacts))),
+        tetherline_sandbox::Guard::default(),
+    )
 }
 
 fn test_app() -> Router {
@@ -47,9 +53,30 @@ async fn call(
     session: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    // POST /place is idempotent by contract: every call carries a fresh
+    // operation id unless a test supplies its own via place_with_key.
+    let key = fresh_operation_id();
+    let headers: &[(&str, &str)] = if method == Method::POST && uri == "/place" {
+        &[("idempotency-key", key.as_str())]
+    } else {
+        &[]
+    };
+    call_with_headers(app, method, uri, session, headers, body).await
+}
+async fn call_with_headers(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    session: Option<&str>,
+    extra: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
     if let Some(session) = session {
         builder = builder.header("x-session-id", session);
+    }
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
     }
     let request = match body {
         Some(value) => builder
@@ -63,6 +90,41 @@ async fn call(
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     (status, value)
+}
+
+static OPERATION_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Unique operation id for tests that do not exercise replay semantics.
+fn fresh_operation_id() -> String {
+    format!(
+        "test-op-{}-{}",
+        std::process::id(),
+        OPERATION_SEQ.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// POST /place with a unique idempotency key.
+async fn place(app: &Router, session: &str, body: Value) -> (StatusCode, Value) {
+    let key = fresh_operation_id();
+    place_with_key(app, session, body, &key).await
+}
+
+/// POST /place with an explicit idempotency key.
+async fn place_with_key(
+    app: &Router,
+    session: &str,
+    body: Value,
+    key: &str,
+) -> (StatusCode, Value) {
+    call_with_headers(
+        app,
+        Method::POST,
+        "/place",
+        Some(session),
+        &[("idempotency-key", key)],
+        Some(body),
+    )
+    .await
 }
 
 async fn create_session(app: &Router, preset: &str) -> (String, Value) {
@@ -662,7 +724,6 @@ fn non_loopback_binding_is_refused_by_default() {
     assert!(tetherline_sandbox::validate_bind(public, true).is_ok());
 }
 
-
 /// A degraded build (any artifact hash mismatch) must refuse session creation,
 /// and /health must not claim execution readiness. Uses the real artifact set
 /// with one verification flag falsified - no production hash is modified.
@@ -670,7 +731,10 @@ fn non_loopback_binding_is_refused_by_default() {
 async fn session_creation_is_rejected_when_provenance_is_invalid() {
     let mut artifacts = ArtifactSet::resolve().expect("real artifacts required");
     artifacts.artifacts[0].matches_expected = false;
-    let app = router(Arc::new(SessionManager::new(test_config(), Arc::new(artifacts))));
+    let app = router(
+        Arc::new(SessionManager::new(test_config(), Arc::new(artifacts))),
+        tetherline_sandbox::Guard::default(),
+    );
 
     let (status, value) = call(
         &app,
@@ -687,4 +751,464 @@ async fn session_creation_is_rejected_when_provenance_is_invalid() {
     assert_eq!(hstatus, StatusCode::OK);
     assert_eq!(hvalue["ok"], false, "/health must not claim readiness");
     assert_eq!(hvalue["executionReady"], false);
+}
+
+mod security {
+    use super::*;
+    use axum::http::HeaderMap;
+
+    const TOKEN: &str = "test-secret-token";
+
+    fn app_with(guard: tetherline_sandbox::Guard) -> Router {
+        let artifacts = ArtifactSet::resolve().expect("real artifacts required");
+        router(
+            Arc::new(SessionManager::new(test_config(), Arc::new(artifacts))),
+            guard,
+        )
+    }
+
+    async fn raw(
+        app: &Router,
+        method: Method,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: Option<Value>,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        let request = match body {
+            Some(value) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&value).unwrap()))
+                .unwrap(),
+            None => builder.body(Body::empty()).unwrap(),
+        };
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let out_headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            out_headers,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    fn auth() -> (&'static str, &'static str) {
+        ("authorization", "Bearer test-secret-token")
+    }
+
+    #[tokio::test]
+    async fn health_is_public_but_session_creation_requires_the_secret() {
+        let app = app_with(tetherline_sandbox::Guard::with_token(TOKEN));
+        let (status, _, _) = raw(&app, Method::GET, "/health", &[], None).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _, value) = raw(
+            &app,
+            Method::POST,
+            "/session",
+            &[],
+            Some(json!({ "preset": "default" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{value}");
+        assert_eq!(value["error"]["code"], "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn wrong_token_is_unauthorized() {
+        let app = app_with(tetherline_sandbox::Guard::with_token(TOKEN));
+        let (status, _, _) = raw(
+            &app,
+            Method::POST,
+            "/session",
+            &[("authorization", "Bearer wrong-token")],
+            Some(json!({ "preset": "default" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn valid_token_creates_and_closes_a_session() {
+        let app = app_with(tetherline_sandbox::Guard::with_token(TOKEN));
+        let (status, _, value) = raw(
+            &app,
+            Method::POST,
+            "/session",
+            &[auth()],
+            Some(json!({ "preset": "default" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        let sid = value["session"]["sessionId"].as_str().unwrap().to_string();
+        let (status, _, _) = raw(
+            &app,
+            Method::POST,
+            "/close",
+            &[auth(), ("x-session-id", sid.as_str())],
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn create_rate_limit_returns_429_with_retry_after() {
+        let mut guard = tetherline_sandbox::Guard::with_token(TOKEN);
+        guard.create_per_min = 1;
+        let app = app_with(guard);
+        let (first, _, _) = raw(
+            &app,
+            Method::POST,
+            "/session",
+            &[auth()],
+            Some(json!({ "preset": "default" })),
+        )
+        .await;
+        assert_eq!(first, StatusCode::OK);
+        let (second, headers, value) = raw(
+            &app,
+            Method::POST,
+            "/session",
+            &[auth()],
+            Some(json!({ "preset": "default" })),
+        )
+        .await;
+        assert_eq!(second, StatusCode::TOO_MANY_REQUESTS, "{value}");
+        assert_eq!(value["error"]["code"], "rate_limited");
+        assert_eq!(
+            headers
+                .get(header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok()),
+            Some("60")
+        );
+    }
+
+    #[tokio::test]
+    async fn cors_only_allows_configured_origins() {
+        let mut guard = tetherline_sandbox::Guard::default();
+        guard.allowed_origins = vec!["http://localhost:3000".to_string()];
+        let app = app_with(guard);
+        let (status, headers, _) = raw(
+            &app,
+            Method::OPTIONS,
+            "/session",
+            &[
+                ("origin", "http://localhost:3000"),
+                ("access-control-request-method", "POST"),
+            ],
+            None,
+        )
+        .await;
+        assert!(status.is_success(), "{status}");
+        assert_eq!(
+            headers
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("http://localhost:3000")
+        );
+        let (_, headers, _) = raw(
+            &app,
+            Method::OPTIONS,
+            "/session",
+            &[
+                ("origin", "https://evil.example"),
+                ("access-control-request-method", "POST"),
+            ],
+            None,
+        )
+        .await;
+        assert!(
+            headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none(),
+            "unconfigured origin must not be allowed"
+        );
+    }
+}
+
+mod idempotency {
+    use super::*;
+
+    /// The critical acceptance test: a committed order whose HTTP response is
+    /// lost must be reconcilable with the same operation id without executing a
+    /// second order. `ordersUsed` must increase exactly once.
+    #[tokio::test]
+    async fn replay_after_lost_response_executes_exactly_once() {
+        let config = SessionConfig {
+            max_places: 1,
+            ..test_config()
+        };
+        let app = test_app_with(config);
+        let (session_id, session) = create_session(&app, "default").await;
+        let key = "op-lost-response";
+        let body = order_body(&session, 5);
+
+        let (status, first) = place_with_key(&app, &session_id, body.clone(), key).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["accepted"], true, "{first}");
+        let signature = first["execution"]["signature"]
+            .as_str()
+            .expect("committed signature")
+            .to_string();
+        // Simulate transport loss: the response exists but never reaches the client.
+        drop(first);
+
+        let (status, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(limits["mandate"]["ordersUsed"], "1");
+
+        let (status, replay) = place_with_key(&app, &session_id, body, key).await;
+        assert_eq!(status, StatusCode::OK, "{replay}");
+        assert_eq!(replay["accepted"], true, "{replay}");
+        assert_eq!(replay["execution"]["outcome"], "executed");
+        assert_eq!(
+            replay["execution"]["signature"],
+            signature.as_str(),
+            "reconciliation must return the original authoritative result"
+        );
+
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(
+            limits["mandate"]["ordersUsed"], "1",
+            "ordersUsed must increase exactly once"
+        );
+        let (_, position) = call(&app, Method::GET, "/position", Some(&session_id), None).await;
+        assert_eq!(
+            position["position"]["baseLots"], "5",
+            "exactly one fill may exist"
+        );
+
+        // The place budget was consumed once by the original execution. A new
+        // intended order (new id) is refused, but reconciliation above was not.
+        let (status, limited) = place(&app, &session_id, order_body(&session, 5)).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{limited}");
+    }
+
+    #[tokio::test]
+    async fn place_requires_an_idempotency_key() {
+        let app = test_app();
+        let (session_id, session) = create_session(&app, "default").await;
+        let (status, value) = call_with_headers(
+            &app,
+            Method::POST,
+            "/place",
+            Some(&session_id),
+            &[],
+            Some(order_body(&session, 5)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+        assert_eq!(value["error"]["code"], "idempotency_key_required");
+    }
+
+    #[tokio::test]
+    async fn same_id_with_different_payload_conflicts() {
+        let app = test_app();
+        let (session_id, session) = create_session(&app, "default").await;
+        let key = "op-conflict";
+
+        let (status, first) = place_with_key(&app, &session_id, order_body(&session, 5), key).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["accepted"], true);
+
+        let (status, conflict) =
+            place_with_key(&app, &session_id, order_body(&session, 6), key).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+        assert_eq!(conflict["error"]["code"], "idempotency_conflict");
+
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "1");
+        let (_, position) = call(&app, Method::GET, "/position", Some(&session_id), None).await;
+        assert_eq!(position["position"]["baseLots"], "5");
+    }
+
+    #[tokio::test]
+    async fn concurrent_duplicate_requests_execute_once() {
+        let app = test_app();
+        let (session_id, session) = create_session(&app, "default").await;
+        let key = "op-concurrent";
+        let body = order_body(&session, 5);
+
+        let (first, second) = tokio::join!(
+            place_with_key(&app, &session_id, body.clone(), key),
+            place_with_key(&app, &session_id, body, key),
+        );
+        assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+        assert_eq!(second.0, StatusCode::OK, "{}", second.1);
+        assert_eq!(first.1["accepted"], true);
+        assert_eq!(second.1["accepted"], true);
+        assert_eq!(
+            first.1["execution"]["signature"], second.1["execution"]["signature"],
+            "both callers must observe the same authoritative execution"
+        );
+
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "1");
+        let (_, position) = call(&app, Method::GET, "/position", Some(&session_id), None).await;
+        assert_eq!(position["position"]["baseLots"], "5");
+    }
+
+    #[tokio::test]
+    async fn rejected_execution_is_recorded_and_replayed() {
+        let app = test_app();
+        let (session_id, session) = create_session(&app, "risk_breach").await;
+        let key = "op-rejected";
+        let body = order_body(&session, 5);
+
+        let (status, first) = place_with_key(&app, &session_id, body.clone(), key).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["accepted"], false);
+        assert_eq!(first["refusal"]["rule"], "MAINTENANCE_CAP");
+
+        let (status, replay) = place_with_key(&app, &session_id, body, key).await;
+        assert_eq!(status, StatusCode::OK, "{replay}");
+        assert_eq!(replay["accepted"], false);
+        assert_eq!(replay["refusal"]["rule"], "MAINTENANCE_CAP");
+        assert_eq!(replay["state"]["traderBytesUnchanged"], true);
+        assert_eq!(replay["state"]["ordersUsedAfter"], "0");
+
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "0");
+    }
+
+    #[tokio::test]
+    async fn simulation_does_not_consume_operation_ids() {
+        let app = test_app();
+        let (session_id, session) = create_session(&app, "default").await;
+        let key = "op-after-simulate";
+        let body = order_body(&session, 5);
+
+        let (status, simulated) = call(
+            &app,
+            Method::POST,
+            "/simulate",
+            Some(&session_id),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{simulated}");
+        assert_eq!(simulated["execution"]["simulated"], true);
+
+        let (status, placed) = place_with_key(&app, &session_id, body.clone(), key).await;
+        assert_eq!(status, StatusCode::OK, "{placed}");
+        assert_eq!(placed["accepted"], true);
+        let signature = placed["execution"]["signature"]
+            .as_str()
+            .expect("committed signature")
+            .to_string();
+
+        let (status, replay) = place_with_key(&app, &session_id, body, key).await;
+        assert_eq!(status, StatusCode::OK, "{replay}");
+        assert_eq!(replay["execution"]["signature"], signature.as_str());
+
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "1");
+    }
+
+    #[tokio::test]
+    async fn bounded_ledger_evicts_oldest_operation() {
+        let config = SessionConfig {
+            idempotency_capacity: 2,
+            ..test_config()
+        };
+        let app = test_app_with(config);
+        let (session_id, session) = create_session(&app, "default").await;
+        let body = order_body(&session, 5);
+
+        let (status, first) = place_with_key(&app, &session_id, body.clone(), "op-a").await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        let signature = first["execution"]["signature"]
+            .as_str()
+            .expect("signature")
+            .to_string();
+        let (status, second) = place_with_key(&app, &session_id, body.clone(), "op-b").await;
+        assert_eq!(status, StatusCode::OK, "{second}");
+
+        // Under capacity: replay is free.
+        let (_, retained) = place_with_key(&app, &session_id, body.clone(), "op-a").await;
+        assert_eq!(retained["execution"]["signature"], signature.as_str());
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "2");
+
+        // A third operation evicts the oldest record (op-a) from the ledger.
+        let (status, third) = place_with_key(&app, &session_id, body.clone(), "op-c").await;
+        assert_eq!(status, StatusCode::OK, "{third}");
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "3");
+
+        // Retention is bounded, so the evicted id executes again. Callers must
+        // not reuse operation ids beyond the documented retention window.
+        let (status, recycled) = place_with_key(&app, &session_id, body, "op-a").await;
+        assert_eq!(status, StatusCode::OK, "{recycled}");
+        assert_eq!(recycled["execution"]["outcome"], "executed");
+        let (_, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
+        assert_eq!(limits["mandate"]["ordersUsed"], "4");
+    }
+
+    #[tokio::test]
+    async fn reset_clears_operation_ledger() {
+        let config = SessionConfig {
+            max_places: 1,
+            ..test_config()
+        };
+        let app = test_app_with(config);
+        let (session_id, session) = create_session(&app, "default").await;
+        let key = "op-before-reset";
+        let body = order_body(&session, 5);
+
+        let (status, first) = place_with_key(&app, &session_id, body.clone(), key).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        assert_eq!(first["execution"]["outcome"], "executed");
+
+        let (status, reset) = call(&app, Method::POST, "/reset", Some(&session_id), None).await;
+        assert_eq!(status, StatusCode::OK, "{reset}");
+
+        // Reset keeps the place budget but clears the ledger. If the ledger had
+        // survived, this retry would replay the stored result for free; because
+        // it was cleared, the request needs a new execution and is refused by
+        // the spent budget.
+        let (status, refused) = place_with_key(&app, &session_id, body, key).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{refused}");
+        assert_eq!(refused["error"]["code"], "rate_limited");
+
+        let (status, other) = place(&app, &session_id, order_body(&session, 5)).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{other}");
+    }
+
+    #[tokio::test]
+    async fn expired_session_is_reported_not_recreated() {
+        let config = SessionConfig {
+            ttl_seconds: 1,
+            ttl: std::time::Duration::from_millis(80),
+            ..test_config()
+        };
+        let app = test_app_with(config);
+        let (session_id, session) = create_session(&app, "default").await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+        let (status, value) = place_with_key(
+            &app,
+            &session_id,
+            order_body(&session, 5),
+            "op-after-expiry",
+        )
+        .await;
+        assert!(
+            status == StatusCode::NOT_FOUND || status == StatusCode::GONE,
+            "expired session must be reported, not recreated: {status} {value}"
+        );
+        let code = value["error"]["code"].as_str().unwrap_or_default();
+        assert!(
+            code == "session_not_found" || code == "session_expired",
+            "unexpected code: {code}"
+        );
+
+        let (_, health) = call(&app, Method::GET, "/health", None, None).await;
+        assert_eq!(
+            health["sessions"], 0,
+            "no session may be silently recreated"
+        );
+    }
 }

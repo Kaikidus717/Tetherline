@@ -18,6 +18,8 @@ export class SandboxHttpError extends Error {
 export interface SandboxRequestOptions {
   sessionId?: string;
   body?: unknown;
+  /** Stable caller-supplied operation id for a committing `POST /place`. */
+  idempotencyKey?: string;
 }
 
 export class SandboxClient {
@@ -34,6 +36,7 @@ export class SandboxClient {
     const headers = new Headers({ accept: "application/json" });
     if (options.body !== undefined) headers.set("content-type", "application/json");
     if (options.sessionId) headers.set("x-session-id", options.sessionId);
+    if (options.idempotencyKey) headers.set("idempotency-key", options.idempotencyKey);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);

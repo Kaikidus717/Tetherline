@@ -16,6 +16,7 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::execution;
+use crate::idempotency::{Begin, OperationLedger};
 use crate::provenance::ArtifactSet;
 
 const SETUP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -31,6 +32,8 @@ pub struct SessionConfig {
     pub max_places: u64,
     pub max_simulates: u64,
     pub max_resets: u64,
+    /// Bounded idempotency-ledger size per session.
+    pub idempotency_capacity: usize,
 }
 
 impl SessionConfig {
@@ -50,6 +53,7 @@ impl SessionConfig {
             max_places: env_u64("SANDBOX_MAX_PLACES", 50)?,
             max_simulates: env_u64("SANDBOX_MAX_SIMULATES", 200)?,
             max_resets: env_u64("SANDBOX_MAX_RESETS", 10)?,
+            idempotency_capacity: env_u64("SANDBOX_IDEMPOTENCY_CAPACITY", 256)? as usize,
         })
     }
 }
@@ -86,6 +90,7 @@ pub struct SessionMeta {
     pub max_places: u64,
     pub max_simulates: u64,
     pub max_resets: u64,
+    pub idempotency_capacity: usize,
 }
 
 struct SessionHandle {
@@ -106,6 +111,8 @@ enum Command {
     },
     Place {
         req: OrderRequest,
+        /// Caller-supplied operation id; required for committing executions.
+        key: String,
         respond: oneshot::Sender<Result<OrderResponse, ApiError>>,
     },
     Pause {
@@ -206,6 +213,7 @@ impl SessionManager {
                 max_places: self.config.max_places,
                 max_simulates: self.config.max_simulates,
                 max_resets: self.config.max_resets,
+                idempotency_capacity: self.config.idempotency_capacity,
             };
             sessions.insert(
                 id,
@@ -275,8 +283,13 @@ impl SessionManager {
             .await
     }
 
-    pub async fn place(&self, id: &str, req: OrderRequest) -> Result<OrderResponse, ApiError> {
-        self.request(id, |respond| Command::Place { req, respond })
+    pub async fn place(
+        &self,
+        id: &str,
+        req: OrderRequest,
+        key: String,
+    ) -> Result<OrderResponse, ApiError> {
+        self.request(id, |respond| Command::Place { req, key, respond })
             .await
     }
 
@@ -415,6 +428,7 @@ fn worker_loop(
     let mut places = 0u64;
     let mut simulations = 0u64;
     let mut resets = 0u64;
+    let mut ledger = OperationLedger::new(meta.idempotency_capacity);
     loop {
         let command = match rx.recv_timeout(meta.ttl) {
             Ok(command) => command,
@@ -457,16 +471,41 @@ fn worker_loop(
                 let result = execution::simulate_order(&mut harness, &meta.id, &req);
                 let _ = respond.send(result);
             }
-            Command::Place { req, respond } => {
-                if places >= meta.max_places {
-                    let _ = respond.send(Err(ApiError::rate_limited(
-                        "place_order limit reached for this session",
-                    )));
-                    continue;
+            Command::Place { req, key, respond } => {
+                let fingerprint = req.fingerprint();
+                match ledger.begin(&key, &fingerprint) {
+                    Ok(Begin::Replay(response)) => {
+                        // The authoritative outcome already exists: replay it
+                        // without executing again or consuming the place budget.
+                        let _ = respond.send(Ok(*response));
+                    }
+                    Ok(Begin::Fresh) => {
+                        if places >= meta.max_places {
+                            // Nothing executed, so the key must stay reusable.
+                            ledger.abandon(&key);
+                            let _ = respond.send(Err(ApiError::rate_limited(
+                                "place_order limit reached for this session",
+                            )));
+                            continue;
+                        }
+                        places += 1;
+                        match execution::place_order(&mut harness, &meta.id, &req) {
+                            Ok(response) => {
+                                // Committed/rejected is authoritative: keep it in
+                                // the ledger even if the HTTP response is lost.
+                                ledger.complete(&key, response.clone());
+                                let _ = respond.send(Ok(response));
+                            }
+                            Err(error) => {
+                                ledger.abandon(&key);
+                                let _ = respond.send(Err(error));
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        let _ = respond.send(Err(error));
+                    }
                 }
-                places += 1;
-                let result = execution::place_order(&mut harness, &meta.id, &req);
-                let _ = respond.send(result);
             }
             Command::Pause { paused, respond } => {
                 let result = execution::set_paused(&mut harness, &meta.id, paused);
@@ -492,6 +531,10 @@ fn worker_loop(
                 match build_session(&artifacts, meta.preset) {
                     Ok(new_harness) => {
                         harness = new_harness;
+                        // A rebuild invalidates every stored outcome: replaying
+                        // an old result would describe state that no longer
+                        // exists. Operation ids start fresh after a reset.
+                        ledger.clear();
                         // places/simulations deliberately survive reset: resetting
                         // them would let a client bypass the per-session limits.
                         let result = snapshot(&mut harness, &meta).map(|snapshot| ResetResponse {

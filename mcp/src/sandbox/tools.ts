@@ -305,14 +305,25 @@ export function registerSandboxTools(
       }),
   );
 
+  const executeArgs = {
+    ...orderArgs,
+    operationId: z
+      .string()
+      .min(8)
+      .max(128)
+      .describe(
+        "Stable operation id for this intended order. Generate it once, then reuse the exact same value for every retry or reconciliation of this order. Reusing it with a different payload returns a conflict; generating a new id can execute a second order.",
+      ),
+  };
+
   server.registerTool(
     "execute_order",
     {
       title: "Execute an order (commit or atomic rollback)",
       description:
-        "Commit the order inside the local LiteSVM sandbox. If any mandate rule fails post-trade, the whole transaction rolls back and the response carries the refusal plus the six-field state proof (trader bytes, mandate bytes, position, margin, counters, last slot). Returns PRE/POST margin, fill details and logs. No live order is ever sent.",
-      inputSchema: orderArgs,
-      annotations: { destructiveHint: true, idempotentHint: false },
+        "Commit the order inside the local LiteSVM sandbox. Requires a caller-supplied operationId: the sandbox records the authoritative outcome against it, so retrying with the same id and payload replays the original result instead of executing twice. If any mandate rule fails post-trade, the whole transaction rolls back and the response carries the refusal plus the six-field state proof (trader bytes, mandate bytes, position, margin, counters, last slot). Returns PRE/POST margin, fill details and logs. No live order is ever sent.",
+      inputSchema: executeArgs,
+      annotations: { destructiveHint: true, idempotentHint: true },
     },
     (args) =>
       run("execute_order", state, async () => {
@@ -321,8 +332,9 @@ export function registerSandboxTools(
         const response = await client.request<Record<string, unknown>>("POST", "/place", {
           sessionId: id,
           body: request,
+          idempotencyKey: args.operationId,
         });
-        return { ok: true, sessionId: id, request, response };
+        return { ok: true, sessionId: id, operationId: args.operationId, request, response };
       }),
   );
 

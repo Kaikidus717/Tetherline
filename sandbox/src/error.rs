@@ -67,6 +67,28 @@ impl ApiError {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", message)
     }
 
+    /// `POST /place` requires an idempotency key so a lost response can be
+    /// reconciled without executing a second order.
+    pub fn idempotency_key_required() -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "idempotency_key_required",
+            "POST /place requires an Idempotency-Key header carrying one stable id per intended order",
+        )
+    }
+
+    pub fn idempotency_conflict(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, "idempotency_conflict", message)
+    }
+
+    pub fn operation_in_progress() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "operation_in_progress",
+            "This operation id is still executing; retry after the first request completes",
+        )
+    }
+
     /// Fail-closed provenance gate: required artifacts are missing or do not
     /// match their pinned hashes, so no session may be created.
     pub fn provenance_invalid() -> Self {

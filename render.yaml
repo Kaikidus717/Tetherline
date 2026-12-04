@@ -13,6 +13,10 @@ services:
     envVars:
       - key: SANDBOX_ALLOW_PUBLIC_BIND
         value: "1"
+      # Required for any public bind. Set the value in the Render dashboard; it is
+      # never committed. The service refuses to start until this is configured.
+      - key: SANDBOX_AUTH_TOKEN
+        sync: false
       - key: SANDBOX_MAX_SESSIONS
         value: "4"
       - key: SANDBOX_SESSION_TTL_SECS
