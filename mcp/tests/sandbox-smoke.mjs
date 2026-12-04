@@ -15,7 +15,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const here = path.dirname(fileURLToPath(import.meta.url));
 const entry = path.join(here, "..", "dist", "sandbox", "index.js");
 
-const transport = new StdioClientTransport({ command: process.execPath, args: [entry] });
+// Forward the full environment: the SDK's stdio transport only passes a safe
+// subset by default, and the adapter needs TETHERLINE_SANDBOX_URL et al.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter((entry) => entry[1] !== undefined),
+);
+const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env });
 const client = new Client({ name: "tetherline-sandbox-smoke", version: "0.1.0" });
 
 const results = [];
