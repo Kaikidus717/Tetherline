@@ -30,7 +30,7 @@ export default function InfrastructurePage() {
       {health.isError ? (
         <ErrorState
           title="Sandbox health unavailable"
-          message="The Next server could not reach the Rust sandbox. Confirm it is running on the configured SANDBOX_API_URL."
+          message="The Next server could not reach the Rust sandbox. It may be starting; readiness checks retry automatically, and the System page refreshes on open."
         />
       ) : null}
 

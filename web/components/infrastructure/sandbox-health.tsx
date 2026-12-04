@@ -31,7 +31,7 @@ export function SandboxHealth({
             Sandbox health
           </h2>
           <p className="mt-0.5 text-[10.5px] text-faint">
-            Live response from the local Rust service
+            Live response from the Rust sandbox; refreshed on page open
           </p>
         </div>
         {loading ? (
