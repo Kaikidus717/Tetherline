@@ -292,6 +292,32 @@ async fn risk_breach_order_rolls_back_atomically() {
         "missing MAINTENANCE_CAP log: {value}"
     );
 
+    // Post-CPI proof: the maintenance cap is evaluated only after the Phoenix
+    // order CPI actually fills. The log order is the evidence: Phoenix "Place
+    // Market Order" and its success line precede the Tetherline refusal, and the
+    // transaction then fails with 0x178b (6027 = MAINTENANCE_CAP).
+    let logs = value["logs"].as_array().expect("logs");
+    let index_of = |needle: &str| {
+        logs.iter()
+            .position(|line| line.as_str().is_some_and(|text| text.contains(needle)))
+    };
+    let phoenix_invoke = index_of("Phoenix Eternal: Place Market Order")
+        .unwrap_or_else(|| panic!("missing Phoenix CPI log: {value}"));
+    let phoenix_fill = index_of("Successfully added position to selected trader")
+        .unwrap_or_else(|| panic!("missing Phoenix fill log: {value}"));
+    let maintenance = index_of("TETHERLINE_MAINTENANCE_CAP")
+        .unwrap_or_else(|| panic!("missing maintenance log: {value}"));
+    assert!(
+        phoenix_invoke < maintenance && phoenix_fill < maintenance,
+        "maintenance cap must be evaluated after the Phoenix CPI fill: {value}"
+    );
+    assert!(
+        logs.iter().any(|line| line
+            .as_str()
+            .is_some_and(|text| text.contains("failed: custom program error: 0x178b"))),
+        "expected MAINTENANCE_CAP (0x178b) after the CPI: {value}"
+    );
+
     let (status, limits) = call(&app, Method::GET, "/limits", Some(&session_id), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(limits["mandate"]["ordersUsed"], "0");

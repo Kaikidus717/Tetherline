@@ -194,7 +194,8 @@ TETHERLINE lifecycle while a human watches the `web/` terminal.
 corepack pnpm --dir mcp build:sandbox        # tsc -p tsconfig.sandbox.json → dist/sandbox/
 node dist/sandbox/index.js                   # stdio; TETHERLINE_MCP_TRANSPORT=http for HTTP
 node tests/sandbox-smoke.mjs                 # 17/17 lifecycle checks against the live sandbox
-node tests/agent-demo.mjs                    # independent external-agent demo + evidence
+node tests/agent-demo.mjs                    # deterministic external agent + evidence
+node tests/agent-llm-demo.mjs                # real LLM agent (NANOGPT_API_KEY required)
 ```
 
 Client config (Claude Desktop / Cursor / any MCP client):

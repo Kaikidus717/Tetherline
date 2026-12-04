@@ -1,0 +1,120 @@
+{
+  "baseUrl": "https://tetherline.vercel.app/api/sandbox",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "commitSha": "6e0b254",
+  "startedAt": "2026-12-04T21:49:41.841Z",
+  "finishedAt": "2026-12-04T21:51:22.342Z",
+  "runId": "llm-mx9io4x5",
+  "operations": {
+    "compliant": "llm-mx9io4x5-compliant",
+    "prohibited": "llm-mx9io4x5-prohibited",
+    "breach": "llm-mx9io4x5-breach"
+  },
+  "sessions": {
+    "default": "s-26a176089ae1898eb25030af29a61ac58402d20a1ac73c86603d07009288475a",
+    "breach": "s-a3da94a9471ae586788c4866b316bd9bb75a0eb67b4e5a872d21e255cd2bbf92",
+    "closed": true
+  },
+  "toolCalls": 11,
+  "usage": {
+    "prompt": 95261,
+    "completion": 1677,
+    "total": 96938
+  },
+  "finalText": "All steps completed. Both sessions remain open; no retries were needed and no new operation ids were generated.\n\n## Summary\n\n**Sandbox health:** `ok: true`, `executionReady: true`, mode `litesvm` (live: false). All four artifact SHA-256 hashes matched expected (Phoenix Eternal, Ember, Hawkeye, TETHERLINE). Fixture `default-localnet.json`, commit `930d6004…`, sha256 `20c1b873…`. Sessions 2/4.\n\n**Default mandate (s-26a176…475a, preset default):** maxBaseLotsPerOrder 25, maxBuyPriceTicks 100500, minSellPriceTicks 99500, maxOrdersTotal 100, expiresAtSlot 100000, currentSlot 200. Pre-trade: no position, collateral 10,000,000,000,000 quote lots, free collateral equal to collateral, maintenance margin 0.\n\n**1. Compliant order** — bid 5 lots @ 100500 ticks (5 ≤ 25 cap, price = maxBuyPriceTicks).\n- `simulate_order`: accepted, preview POST maintenance 1,675,000, no state change (ordersUsed 0→0).\n- `execute_order` (operationId `llm-mx9io4x5-compliant`): **committed**, outcome `executed`.\n- **Signature: `pX63Nv6KPDM9ZNCNvnd8P6y5pzM6warfdeDQXWMDB57jsoi3knbPhHWm9iR3bCScAAEXQUdioDXA2WA7FEtrKJk`**\n- Fill: baseOut 5, quoteIn 50,267,588; collateral 10,000,000,000,000 → 9,999,999,982,412; maintenance 0 → 1,675,000; liquidatable false.\n- **ordersUsed before/after: `0` → `1`**; lastOrderSlot 0 → 200.\n\n**2. Prohibited order** — bid 26 lots @ 100500 (operationId `llm-mx9io4x5-prohibited`): **refused**, outcome `rejected`, not committed.\n- **Rule `SIZE` (code 6010, SizeTooLarge): actual `26`, limit `25`.** Suggestion: reduce num_base_lots to the per-order cap. Not retried.\n\n**3. Risk-breach mandate (s-a3da94…bf92, preset risk_breach):** same size/price caps, but **maxMaintenanceMarginQuoteLots = `1`** (vs. u64 max in default). ordersUsed 0/100.\n- `execute_order` bid 1 lot @ 100500 (operationId `llm-mx9io4x5-breach`): **refused**, outcome `rejected`, not committed.\n- **Rule `MAINTENANCE_CAP` (code 6027): actual `335000`, limit `1`.** Suggestion: reduce exposure or add collateral. Not retried.\n\n**4. Rollback proof — all six fields true for both refused orders:**\n| Field | Prohibited (SIZE) | Breach (MAINTENANCE_CAP) |\n|---|---|---|\n| traderBytesUnchanged | true | true |\n| mandateBytesUnchanged | true | true |\n| positionUnchanged | true | true |\n| marginUnchanged | true | true |\n| mandateCountersUnchanged | true | true |\n| (ordersUsed before/after) | 1 → 1 | 0 → 0 |\n| lastOrderSlot before/after | 200 → 200 | 0 → 0 |\n\nBoth refusals left the mandate counters, position, margin and trader/mandate bytes untouched; the breach session's PRE and POST margin readings are identical (collateral 10,000,000,000,000, maintenance 0). Sessions were left open as instructed.",
+  "checks": [
+    {
+      "label": "owner granted a default mandate",
+      "ok": true,
+      "detail": "s-26a176089ae1898eb25030af29a61ac58402d20a1ac73c86603d07009288475a"
+    },
+    {
+      "label": "owner granted a risk-breach mandate",
+      "ok": true,
+      "detail": "s-a3da94a9471ae586788c4866b316bd9bb75a0eb67b4e5a872d21e255cd2bbf92"
+    },
+    {
+      "label": "MCP tool inventory bridged to the model",
+      "ok": true,
+      "detail": "8 tools"
+    },
+    {
+      "label": "the model made tool calls",
+      "ok": true,
+      "detail": "11 tool calls"
+    },
+    {
+      "label": "the model produced a final summary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "model executed the compliant operation",
+      "ok": true,
+      "detail": "llm-mx9io4x5-compliant"
+    },
+    {
+      "label": "model attempted the prohibited operation",
+      "ok": true,
+      "detail": "llm-mx9io4x5-prohibited"
+    },
+    {
+      "label": "model attempted the risk-breach operation",
+      "ok": true,
+      "detail": "llm-mx9io4x5-breach"
+    },
+    {
+      "label": "compliant order committed",
+      "ok": true,
+      "detail": "pX63Nv6KPDM9ZNCNvnd8P6y5pzM6warfdeDQXWMDB57jsoi3knbPhHWm9iR3bCScAAEXQUdioDXA2WA7FEtrKJk"
+    },
+    {
+      "label": "prohibited order refused by the mandate",
+      "ok": true,
+      "detail": "SIZE"
+    },
+    {
+      "label": "risk-breach order refused after the trade",
+      "ok": true,
+      "detail": "MAINTENANCE_CAP"
+    },
+    {
+      "label": "prohibited order rollback proof",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "risk-breach rollback proof",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "label": "Phoenix CPI executed before the maintenance-cap refusal",
+      "ok": true,
+      "detail": "invoke=8 fill=11 maintenance=25"
+    },
+    {
+      "label": "transaction reverted with 6027 (0x178b) after the refusal",
+      "ok": true,
+      "detail": "maintenance=25 revert=28"
+    },
+    {
+      "label": "independent read: default mandate used exactly one order",
+      "ok": true,
+      "detail": "ordersUsed=1"
+    },
+    {
+      "label": "independent read: compliant position matches the fill",
+      "ok": true,
+      "detail": "position=5 fill=5"
+    },
+    {
+      "label": "independent read: breach mandate used no orders",
+      "ok": true,
+      "detail": "ordersUsed=0"
+    }
+  ],
+  "passed": 18,
+  "failed": 0,
+  "transcript": "docs/evidence/agent-llm/transcript.jsonl"
+}

@@ -47,7 +47,54 @@ Key evidence from that run:
 The recorded session ids are closed and expire after the sandbox TTL (30 minutes); they are not
 usable credentials. No service secret, header value or local path appears in the transcript.
 
-## Hosted test outputs
+## Real LLM agent run (NanoGPT · DeepSeek V4.1 Flash 1017)
+
+- Harness: `mcp/tests/agent-llm-demo.mjs`
+- Model: `deepseek/deepseek-v4.1-flash-1017` via `https://api.nano-gpt.com/api/v1`
+  (OpenAI-compatible chat completions, native tool calling; the model chose every tool call).
+- Setup: the owner created a default mandate and a risk-breach mandate, then handed both session
+  ids to the agent. The agent never created or closed a session.
+- Result: **18/18 checks passed** (2026-12-04, repository `6e0b254`, runtime code `d49c5ff`).
+- Recording: [`agent-llm/transcript.jsonl`](evidence/agent-llm/transcript.jsonl)
+  (every LLM request/response, tool call and independent API read; no key or header recorded).
+- Rendered report: [`agent-llm/report.md`](evidence/agent-llm/report.md)
+- Machine summary: [`agent-llm/summary.json`](evidence/agent-llm/summary.json)
+- Not run in CI: the harness needs a user-supplied `NANOGPT_API_KEY`; reproduce it with
+  `NANOGPT_API_KEY=... node mcp/tests/agent-llm-demo.mjs`. The transcript is the recorded evidence.
+
+Verified evidence from the LLM run:
+
+| Observation | Value |
+|---|---|
+| Compliant order chosen by the model | bid 5 @ 100,500 → committed, signature `pX63Nv6KPDM9ZNCNvnd8P6y5pzM6warfdeDQXWMDB57jsoi3knbPhHWm9iR3bCScAAEXQUdioDXA2WA7FEtrKJk` |
+| Independent state | `ordersUsed` 0 → 1; position 0 → 5 |
+| Prohibited order | bid 26 @ 100,500 → `SIZE actual=26 limit=25` |
+| Risk-breach order | bid 1 @ 100,500 → `MAINTENANCE_CAP actual=335000 limit=1` |
+| Log order | Phoenix invoke 8 → fill 11 → Hawkeye 21 → cap 25 → revert `0x178b` 28 |
+| Rollback proof | all six fields unchanged for both refusals; breach counters 0 → 0 |
+| Sessions | both closed by the owner after verification |
+
+## Post-CPI proof (why "post-trade" is literal)
+
+`docs/evidence/cpi-proof/risk-breach-response.json` preserves a live risk-breach response. Its
+ordered logs show the venue CPI and fill **before** the Tetherline refusal:
+
+```text
+003 Hawkeye invoke [2]                      (pre-trade margin)
+008 Phoenix Eternal: Place Market Order
+011 Successfully added position to selected trader
+020 Phoenix program success
+021 Hawkeye invoke [2]                      (post-trade margin)
+025 TETHERLINE_MAINTENANCE_CAP actual=335000 limit=1
+028 TETHERLINE failed: custom program error: 0x178b   (6027 = MAINTENANCE_CAP)
+```
+
+The same response reports `traderBytesUnchanged`, `mandateBytesUnchanged`, `positionUnchanged`,
+`marginUnchanged`, `mandateCountersUnchanged`, `ordersUsed 0 → 0`, `lastOrderSlot 0 → 0`.
+`sandbox/tests/api.rs::risk_breach_order_rolls_back_atomically` now asserts this ordering and the
+`0x178b` failure, so a future refactor cannot move the check before the CPI unnoticed.
+
+
 
 | Suite | Result | Saved output |
 |---|---|---|

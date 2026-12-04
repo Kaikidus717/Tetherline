@@ -46,6 +46,16 @@ account, mandate account, position, margin, order counter and last-order slot by
 unchanged. The terminal does not hardcode those claims; it renders the six booleans the sandbox
 measured around the transaction.
 
+### Proof the check happens after the fill
+
+The repository does not ask you to trust the phrase "post-trade". A live `risk_breach` response
+carries the transaction logs in order: Phoenix `Place Market Order` (index 8), the fill
+confirmation `Successfully added position to selected trader` (11), a second Hawkeye margin read
+(21), **then** `TETHERLINE_MAINTENANCE_CAP actual=335000 limit=1` (25), followed by the 6027
+revert (28). The state block in the same response is unchanged. That ordering is asserted as a
+regression test in `sandbox/tests/api.rs` and preserved with the raw response in
+[`docs/evidence/cpi-proof/`](docs/evidence/cpi-proof/).
+
 ---
 
 ## The three-minute judge script
@@ -97,14 +107,15 @@ A prompt that produces the judge demo:
 > any reconciliation. Then attempt a prohibited order one lot above the mandate cap. Report the
 > refusal rule and whether the six rollback fields stayed unchanged. Close the session when done.
 
-**What was actually tested.** No third-party LLM runtime was available in the build environment, so
-the repository does not claim one. Instead it ships `mcp/tests/agent-demo.mjs`: a separate MCP
-client process, no mocks, no LLM, that reads the mandate and decides its own orders. On
-2026-12-04 it ran against the deployed stack and passed 16/16 checks. The compliant fill
-(`4oQSFu4Q…`, 5 lots at 100,500 ticks) moved `ordersUsed` 0 → 1 and position 0 → 5. The prohibited
-26-lot order was refused with `SIZE actual=26 limit=25`. The risk-breach order rolled back with
-`MAINTENANCE_CAP actual=335000 limit=1`, all six proof fields unchanged. The full tool-call
-transcript and rendered report are in [`docs/evidence/agent-demo/`](docs/evidence/agent-demo/).
+**What was actually tested.** A real LLM — `deepseek/deepseek-v4.1-flash-1017` on NanoGPT — drove
+the deployed MCP adapter with native tool calling on 2026-12-04 (`mcp/tests/agent-llm-demo.mjs`).
+The owner created both mandates; the model chose every tool call. It passed **18/18** checks:
+compliant bid 5 @ 100,500 committed (signature `pX63Nv6K…`), `ordersUsed` 0 → 1, position 0 → 5;
+the 26-lot order refused `SIZE actual=26 limit=25`; the risk-breach order refused
+`MAINTENANCE_CAP actual=335000 limit=1` **after** the Phoenix fill, with all six proof fields
+unchanged. Full prompt, tool calls, results and verification are in
+[`docs/evidence/agent-llm/`](docs/evidence/agent-llm/). A deterministic external MCP client
+(`mcp/tests/agent-demo.mjs`, 16/16) remains as a no-LLM regression harness.
 
 ---
 
@@ -166,6 +177,8 @@ Everything below was executed on 2026-12-04. Code commit for the final productio
 | MCP smoke, hosted | **17/17** | [`final-tests/mcp-smoke.txt`](docs/evidence/final-tests/mcp-smoke.txt) |
 | Frontend session → independent MCP attach | **26/26** | [`final-tests/mcp-attach.txt`](docs/evidence/final-tests/mcp-attach.txt) |
 | External agent demo, hosted | **16/16** | [`agent-demo/report.md`](docs/evidence/agent-demo/report.md) |
+| Real LLM agent (DeepSeek V4.1 Flash 1017 via NanoGPT), hosted | **18/18** | [`agent-llm/report.md`](docs/evidence/agent-llm/report.md) |
+| Post-CPI ordering proof (live risk-breach response) | fill → Hawkeye → cap → revert | [`cpi-proof/README.md`](docs/evidence/cpi-proof/README.md) |
 | Playwright judge flow + mobile, hosted | **2/2** | [`final-tests/playwright.txt`](docs/evidence/final-tests/playwright.txt) |
 | Live auth boundary | 10/10 | `bash tools/verify-auth.sh` |
 | GitHub Actions (rust, TypeScript, live integration) | **green** | [run 47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) |

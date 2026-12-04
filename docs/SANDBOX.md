@@ -149,6 +149,13 @@ A rejected order also returns `refusal` (`code`, `name`, `rule`, `actual`, `limi
 and the raw `TETHERLINE_*` logs. Pre-CPI refusals (size, corridor, pause, expiry) and post-CPI
 refusals (maintenance cap, collateral drop, free-collateral floor, net exposure) use the same shape.
 
+**Post-CPI is verified, not asserted.** For a `risk_breach` rejection the ordered transaction logs
+show Phoenix `Place Market Order` (index 8), the fill confirmation
+`Successfully added position to selected trader` (11), a second Hawkeye margin read (21), then
+`TETHERLINE_MAINTENANCE_CAP` (25) and the 6027 revert (28). The regression test
+`risk_breach_order_rolls_back_atomically` asserts that ordering and the `0x178b` failure. A live
+response is preserved in [`evidence/cpi-proof/`](evidence/cpi-proof/README.md).
+
 ### Idempotent commits (`Idempotency-Key`)
 
 A committing request can succeed while its HTTP response is lost. `/place` therefore **requires**
@@ -374,8 +381,12 @@ skipped. The older audit below is retained as historical evidence.
 - TypeScript: web **43/43** (10 files), MCP **14/14** (3 files), SDK **22/22**; web production
   build passes.
 - Hosted at commit `d49c5ff`: MCP smoke **17/17**, frontend→MCP attach E2E **26/26**, Playwright
-  **2/2**, independent external-agent run **16/16** (report + raw transcript under
+  **2/2**, independent external-agent run **16/16** and a real LLM agent
+  (`deepseek/deepseek-v4.1-flash-1017` via NanoGPT) **18/18** (reports and raw transcripts under
   `docs/evidence/`).
+- Post-CPI proof: the risk-breach regression test asserts the Phoenix CPI/fill logs precede
+  `TETHERLINE_MAINTENANCE_CAP` and the `0x178b` revert; the live response is preserved in
+  `docs/evidence/cpi-proof/`.
 - Live auth boundary: direct unauthenticated `POST /session` → **401**; the same call through the
   Vercel proxy with a bogus browser `Authorization` → **200** (the server secret is injected); 23
   production client assets scanned, **0** secret leaks.
