@@ -2,6 +2,11 @@ import { type NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Vercel Hobby permits up to 60 s for a Node function. The upstream fetch below
+// stays just under that so the proxy returns its own structured error first.
+export const maxDuration = 60;
+
+const UPSTREAM_TIMEOUT_MS = 58_000;
 
 const GET_ROUTES = new Set(["health", "limits", "margin", "position"]);
 const POST_ROUTES = new Set([
@@ -20,10 +25,46 @@ function errorResponse(status: number, code: string, message: string) {
   return Response.json({ ok: false, error: { code, message } }, { status });
 }
 
+function isLoopback(hostname: string): boolean {
+  return (
+    hostname === "127.0.0.1" ||
+    hostname === "localhost" ||
+    hostname === "::1" ||
+    hostname === "[::1]"
+  );
+}
+
+/**
+ * Trusted client address for the sandbox rate limiter. Vercel sets
+ * `x-vercel-forwarded-for` / `x-real-ip` at the edge; `x-forwarded-for` is only a
+ * fallback and is rewritten rather than forwarded verbatim, so a browser cannot
+ * choose the rate-limit bucket.
+ */
+function trustedClientIp(request: NextRequest): string | null {
+  const vercel = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercel) return vercel;
+  const real = request.headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const chain = request.headers.get("x-forwarded-for");
+  if (!chain) return null;
+  const hops = chain
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  return hops.length > 0 ? hops[hops.length - 1] : null;
+}
+
 /**
  * Transport-only proxy to the Rust sandbox. It forwards exactly one allowlisted
- * route, the x-session-id capability header and the JSON body. It never logs
- * headers or session IDs and adds no business logic.
+ * route, the x-session-id capability header, the Idempotency-Key header for
+ * committing executions and the JSON body. It never logs headers or session IDs
+ * and adds no business logic.
+ *
+ * Authentication: SANDBOX_AUTH_TOKEN is read only on the server and injected as
+ * `Authorization: Bearer <token>` on every upstream request. A browser-supplied
+ * Authorization header is never forwarded. When the secret is absent the proxy
+ * refuses non-health calls to a non-loopback sandbox instead of silently
+ * forwarding an unauthenticated request.
  */
 async function proxy(request: NextRequest, context: RouteContext) {
   const { path } = await context.params;
@@ -41,6 +82,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
     /\/+$/,
     "",
   );
+  const baseUrl = new URL(base);
   const incomingUrl = new URL(request.url);
   const upstream = new URL(`${base}/${route}`);
   upstream.search = incomingUrl.search;
@@ -50,6 +92,25 @@ async function proxy(request: NextRequest, context: RouteContext) {
   if (sessionId) headers.set("x-session-id", sessionId);
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  if (route === "place") {
+    const idempotencyKey = request.headers.get("idempotency-key");
+    if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);
+  }
+  const clientIp = trustedClientIp(request);
+  if (clientIp) headers.set("x-forwarded-for", clientIp);
+
+  const authToken = process.env.SANDBOX_AUTH_TOKEN?.trim();
+  if (authToken) {
+    headers.set("authorization", `Bearer ${authToken}`);
+  } else if (!isLoopback(baseUrl.hostname) && route !== "health") {
+    // Fail safely: never forward an unauthenticated request to a public sandbox
+    // that was configured to require service authentication.
+    return errorResponse(
+      503,
+      "sandbox_auth_unconfigured",
+      "Server-to-server sandbox authentication is not configured.",
+    );
+  }
 
   let body: ArrayBuffer | undefined;
   if (!isGet) {
@@ -64,7 +125,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
       body,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
   } catch {
     return errorResponse(

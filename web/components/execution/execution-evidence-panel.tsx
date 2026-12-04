@@ -7,6 +7,7 @@ import { ProofGrid, proofTilesFromState } from "@/components/charts/proof-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { OutcomeBadge } from "@/components/shared/outcome-badge";
+import { Button } from "@/components/ui/button";
 import type { ExecutionEvidence } from "@/hooks/use-execution";
 import type { ApiError, PositionResponse, SessionInfo } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -31,12 +32,18 @@ export function ExecutionEvidencePanel({
   simulation,
   execution,
   lastError,
+  outcomeUnknown,
+  onReconcile,
+  reconciling,
   position,
 }: {
   session: SessionInfo | null;
   simulation: ExecutionEvidence | null;
   execution: ExecutionEvidence | null;
   lastError: ApiError | null;
+  outcomeUnknown?: boolean;
+  onReconcile?: () => void;
+  reconciling?: boolean;
   position: PositionResponse | undefined;
 }) {
   const [tab, setTab] = useState<TabKey>("receipt");
@@ -50,6 +57,11 @@ export function ExecutionEvidencePanel({
             Evidence
           </h2>
         </div>
+        {outcomeUnknown && onReconcile ? (
+          <div className="p-4 pb-0">
+            <ReconcileBanner onReconcile={onReconcile} reconciling={Boolean(reconciling)} />
+          </div>
+        ) : null}
         {lastError ? (
           <div className="p-4">
             <ErrorState title="Execution request failed" message={lastError.message} />
@@ -83,6 +95,9 @@ export function ExecutionEvidencePanel({
       </div>
 
       <div className="p-4">
+        {outcomeUnknown && onReconcile ? (
+          <ReconcileBanner onReconcile={onReconcile} reconciling={Boolean(reconciling)} />
+        ) : null}
         <h3 className="text-[12px] font-medium text-muted">Rollback proof</h3>
         <div className="mt-2">
           <ProofGrid tiles={proofTilesFromState(response.state)} />
@@ -150,5 +165,35 @@ export function ExecutionEvidencePanel({
         ) : null}
       </div>
     </section>
+  );
+}
+
+function ReconcileBanner({
+  onReconcile,
+  reconciling,
+}: {
+  onReconcile: () => void;
+  reconciling: boolean;
+}) {
+  return (
+    <div
+      role="status"
+      className="mb-3 border border-warning/30 border-l-2 border-l-warning bg-warning/[0.05] px-3 py-3"
+    >
+      <p className="text-[12px] font-semibold text-warning">Outcome unknown — reconciling</p>
+      <p className="mt-1 text-[11px] leading-5 text-muted">
+        The execution may have committed, but no authoritative response arrived. Reconcile with
+        the same operation id before submitting another order.
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="mt-2"
+        onClick={onReconcile}
+        loading={reconciling}
+      >
+        Reconcile execution
+      </Button>
+    </div>
   );
 }

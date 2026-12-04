@@ -85,24 +85,29 @@ export default function ExecutionPage() {
       !limits.data.expired &&
       !actions.busy &&
       !health.isError &&
-      health.data?.executionReady !== false,
+      health.data?.executionReady === true &&
+      !execution.outcomeUnknown,
   );
 
   const disabledReason = !session
     ? "Start a sandbox session to trade."
     : health.isError
       ? "The sandbox service is unavailable. Retry shortly."
-      : health.data?.executionReady === false
-        ? "The sandbox reports invalid artifact provenance; execution is disabled."
-        : !limits.data
-        ? "Reading mandate state from the sandbox…"
-        : limits.data.expired
-          ? "The mandate is expired. Start a new session."
-          : limits.data.paused
-            ? "The mandate is paused. Resume it from the agent panel."
-            : actions.busy
-              ? "A session operation is in progress."
-              : undefined;
+      : !health.data
+        ? "Checking sandbox readiness…"
+        : health.data.executionReady === false
+          ? "The sandbox reports invalid artifact provenance; execution is disabled."
+          : execution.outcomeUnknown
+            ? "Outcome unknown — reconcile the previous execution before submitting another order."
+            : !limits.data
+              ? "Reading mandate state from the sandbox…"
+              : limits.data.expired
+                ? "The mandate is expired. Start a new session."
+                : limits.data.paused
+                  ? "The mandate is paused. Resume it from the agent panel."
+                  : actions.busy
+                    ? "A session operation is in progress."
+                    : undefined;
 
   return (
     <div className="space-y-4">
@@ -126,10 +131,20 @@ export default function ExecutionPage() {
       {health.isError ? (
         <ErrorState
           title="Sandbox service unavailable"
-          message="Start the Rust sandbox on 127.0.0.1:8787, or set SANDBOX_API_URL for the Next server, then retry."
+          message="The sandbox proxy could not reach the Rust simulation service. A hosted sandbox may be starting; retry in a moment."
           action={
             <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
               Retry health check
+            </Button>
+          }
+        />
+      ) : health.data && health.data.executionReady === false ? (
+        <ErrorState
+          title="Sandbox provenance invalid"
+          message="A required program artifact is missing or does not match its pinned hash. Session creation and execution are disabled until the sandbox reports verified provenance."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+              Re-check provenance
             </Button>
           }
         />
@@ -171,7 +186,7 @@ export default function ExecutionPage() {
         <TerminalEmpty
           preset={scenario}
           pending={actions.create.isPending}
-          disabled={health.isError}
+          disabled={health.isError || health.data?.executionReady !== true}
           onStart={(preset) => actions.create.mutate(preset)}
         />
       ) : (
@@ -193,7 +208,7 @@ export default function ExecutionPage() {
               onResume={() => actions.resume.mutate()}
               onClose={() => actions.close.mutate()}
               onSimulate={(values) => execution.simulate.mutate(toOrderRequest(values))}
-              onExecute={(values) => execution.place.mutate(toOrderRequest(values))}
+              onExecute={(values) => execution.execute(toOrderRequest(values))}
             />
           </div>
 
@@ -211,6 +226,9 @@ export default function ExecutionPage() {
               execution={execution.execution}
               lastError={execution.lastError}
               position={position.data}
+              outcomeUnknown={execution.outcomeUnknown}
+              onReconcile={execution.reconcile}
+              reconciling={execution.place.isPending}
             />
           </div>
         </div>

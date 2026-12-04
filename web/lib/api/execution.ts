@@ -19,10 +19,12 @@ export function simulateOrder(
 export function placeOrder(
   sessionId: string,
   request: OrderRequest,
+  operationId: string,
 ): Promise<OrderResponse> {
   return apiRequest("place", zOrderResponse, {
     method: "POST",
     body: request,
     sessionId,
+    idempotencyKey: operationId,
   });
 }

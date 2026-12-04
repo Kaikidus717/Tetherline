@@ -3,7 +3,10 @@ import type { ZodType } from "zod";
 import { zApiError } from "./schemas";
 
 const BASE_PATH = "/api/sandbox";
-const TIMEOUT_MS = 30_000;
+// The Vercel proxy caps upstream work at 58 s (maxDuration 60). The browser
+// waits slightly longer so it receives the proxy's structured error instead of
+// aborting first. A first request through a cold Render instance can take ~50 s.
+const TIMEOUT_MS = 65_000;
 const SESSION_ERROR_CODES = new Set([
   "session_not_found",
   "session_expired",
@@ -28,6 +31,8 @@ interface RequestOptions {
   method?: "GET" | "POST";
   body?: unknown;
   sessionId?: string;
+  /** Stable id for a committing operation; reused verbatim for reconciliation. */
+  idempotencyKey?: string;
 }
 
 /**
@@ -45,6 +50,9 @@ export async function apiRequest<T>(
   }
   if (options.sessionId) {
     headers.set("x-session-id", options.sessionId);
+  }
+  if (options.idempotencyKey) {
+    headers.set("idempotency-key", options.idempotencyKey);
   }
 
   const controller = new AbortController();
@@ -66,7 +74,7 @@ export async function apiRequest<T>(
     }
     throw new ApiError(
       "sandbox_unreachable",
-      "The sandbox service is unavailable. Confirm it is running locally.",
+      "The sandbox service is unavailable. If it is starting, retry in a moment.",
     );
   } finally {
     clearTimeout(timeout);

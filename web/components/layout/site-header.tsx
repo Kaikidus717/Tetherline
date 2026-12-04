@@ -153,7 +153,7 @@ export function SiteHeader() {
             })}
           </nav>
 
-          <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-[12px] font-medium text-warning sm:inline-flex">
+          <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-[12px] font-medium text-warning lg:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
             Simulation
           </span>

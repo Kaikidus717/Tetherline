@@ -6,6 +6,8 @@ import { toast } from "sonner";
 
 import {
   ApiError,
+  isAmbiguousExecutionError,
+  newOperationId,
   placeOrder,
   simulateOrder,
   type OrderRequest,
@@ -21,6 +23,11 @@ export interface ExecutionEvidence {
   mode: ExecutionMode;
   request: OrderRequest;
   response: OrderResponse;
+}
+
+interface PendingOperation {
+  id: string;
+  request: OrderRequest;
 }
 
 function refusalLabel(response: OrderResponse): string {
@@ -42,6 +49,11 @@ export function useExecution() {
   const [simulation, setSimulation] = useState<ExecutionEvidence | null>(null);
   const [execution, setExecution] = useState<ExecutionEvidence | null>(null);
   const [lastError, setLastError] = useState<ApiError | null>(null);
+  // One stable operation id per intended order. The id stays here while the
+  // outcome is unknown so reconciliation reuses it instead of committing a
+  // second order. A new id is only minted for a new user-initiated order.
+  const [pendingOperation, setPendingOperation] = useState<PendingOperation | null>(null);
+  const [outcomeUnknown, setOutcomeUnknown] = useState(false);
 
   const record = (evidence: ExecutionEvidence) => {
     if (!sessionLabel || !preset) return;
@@ -88,12 +100,14 @@ export function useExecution() {
   });
 
   const place = useMutation({
-    mutationFn: (request: OrderRequest) => {
+    mutationFn: ({ id, request }: PendingOperation) => {
       if (!sessionId) throw new ApiError("no_session", "No active sandbox session.");
-      return placeOrder(sessionId, request);
+      return placeOrder(sessionId, request, id);
     },
-    onSuccess: (response, request) => {
+    onSuccess: (response, { request }) => {
       setLastError(null);
+      setOutcomeUnknown(false);
+      setPendingOperation(null);
       setExecution({ mode: "place", request, response });
       record({ mode: "place", request, response });
       touch();
@@ -118,15 +132,49 @@ export function useExecution() {
         });
       }
     },
-    onError: (error) => {
+    onError: (error, operation) => {
       const normalized =
         error instanceof ApiError
           ? error
           : new ApiError("unknown", "Execution request failed.");
       setLastError(normalized);
-      toast.error("Execution request failed", { description: normalized.message });
+      if (isAmbiguousExecutionError(normalized)) {
+        // The order may have committed. Keep the operation id and reconcile
+        // with it; never silently mint a new id for a retry.
+        setOutcomeUnknown(true);
+        setPendingOperation(operation);
+        toast.warning("Outcome unknown — reconciling", {
+          description:
+            "The sandbox did not confirm the execution. Reconcile with the original operation id before submitting another order.",
+        });
+      } else {
+        setOutcomeUnknown(false);
+        setPendingOperation(null);
+        toast.error("Execution request failed", { description: normalized.message });
+      }
     },
   });
+
+  /** Start one new intended order with a fresh, stable operation id. */
+  const execute = (request: OrderRequest) => {
+    if (pendingOperation) {
+      toast.warning("Reconcile the previous execution first", {
+        description:
+          "The previous order may have committed. Reconcile it with the same operation id; a new order would not be safe yet.",
+      });
+      return;
+    }
+    const operation: PendingOperation = { id: newOperationId(), request };
+    setPendingOperation(operation);
+    setOutcomeUnknown(false);
+    place.mutate(operation);
+  };
+
+  /** Retry/reconcile the ambiguous execution with its original operation id. */
+  const reconcile = () => {
+    if (!pendingOperation) return;
+    place.mutate(pendingOperation);
+  };
 
   const isPlaceRejected = execution?.mode === "place" && !execution.response.accepted;
 
@@ -136,10 +184,18 @@ export function useExecution() {
     lastError,
     simulate,
     place,
+    execute,
+    reconcile,
+    outcomeUnknown,
+    pendingOperationId: pendingOperation?.id ?? null,
     isBusy: simulate.isPending || place.isPending,
     isPlaceRejected,
     clearSimulation: () => setSimulation(null),
-    clearExecution: () => setExecution(null),
+    clearExecution: () => {
+      setExecution(null);
+      setPendingOperation(null);
+      setOutcomeUnknown(false);
+    },
     clearError: () => setLastError(null),
   };
 }

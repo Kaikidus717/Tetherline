@@ -73,7 +73,7 @@ export default function CommandCenterPage() {
             </Button>
           }
         />
-      ) : health.data?.executionReady === false ? (
+      ) : health.data && health.data.executionReady === false ? (
         <ErrorState
           title="Sandbox provenance invalid"
           message="A required program artifact is missing or does not match its pinned hash. Session creation is disabled until the sandbox reports verified provenance."
@@ -99,7 +99,7 @@ export default function CommandCenterPage() {
             <ConnectPanel
               onStart={() => actions.create.mutate("default")}
               pending={actions.create.isPending}
-              disabled={health.isError || health.data?.executionReady === false}
+              disabled={health.isError || health.data?.executionReady !== true}
             />
           </div>
           <div className="space-y-4 xl:col-span-5">
