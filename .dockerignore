@@ -1,0 +1,16 @@
+# Docker build context excludes — the sandbox image only needs the Rust workspace.
+.git
+.keys
+.tmp
+.github
+node_modules
+**/node_modules
+target
+**/target
+web
+mcp
+ts
+docs
+*.log
+web-*.log
+**/*.tsbuildinfo

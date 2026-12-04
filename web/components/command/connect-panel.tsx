@@ -12,14 +12,14 @@ export function ConnectPanel({
   disabled: boolean;
 }) {
   return (
-    <section className="panel" aria-labelledby="start-heading">
+    <section className="panel flex h-full flex-col" aria-labelledby="start-heading">
       <div className="panel-header">
         <h2 id="start-heading" className="panel-title">
           Start a session
         </h2>
         <span className="text-[12px] font-medium text-warning">Local simulation</span>
       </div>
-      <div className="px-6 py-10 text-center">
+      <div className="flex flex-1 flex-col justify-center px-6 py-10 text-center">
         <p className="text-[16px] font-semibold text-ink">No active session</p>
         <p className="mx-auto mt-2 max-w-[46ch] text-[14px] leading-6 text-muted">
           Open one local sandbox, delegate authority to the agent, and read its mandate, margin and

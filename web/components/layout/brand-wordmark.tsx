@@ -16,7 +16,9 @@ export function BrandWordmark({ className }: { className?: string }) {
       )}
       aria-label="Tetherline Overview"
     >
-      <span className="h-5 w-1 rounded-full bg-accent" aria-hidden="true" />
+      {/* Static SVG mark from /public; the text carries the accessible name. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.svg" alt="" aria-hidden="true" className="h-8 w-8 shrink-0 rounded-md" />
       <span className="text-[17px] font-semibold leading-none tracking-tight text-ink">
         Tetherline
       </span>

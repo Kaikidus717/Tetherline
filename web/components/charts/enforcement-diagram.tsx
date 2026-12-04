@@ -86,7 +86,7 @@ export function EnforcementDiagram({
   variant?: "responsive" | "vertical";
 }) {
   return (
-    <section className="panel" aria-labelledby="how-heading">
+    <section className="panel flex h-full flex-col" aria-labelledby="how-heading">
       <div className="panel-header">
         <div>
           <h2 id="how-heading" className="panel-title">

@@ -19,6 +19,10 @@ dist/
 coverage/
 *.tsbuildinfo
 *.so
+# Deployment artifacts for the Render image are pinned and hash-verified in
+# sandbox/src/provenance.rs; they must ship with the repo.
+!sandbox/artifacts/
+!sandbox/artifacts/*.so
 pnpm-debug.log*
 
 # Logs / OS noise

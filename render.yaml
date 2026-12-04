@@ -1,0 +1,19 @@
+# Render Blueprint — TETHERLINE sandbox service (free tier, Docker).
+# Deploy: render.com → New → Blueprint → select this repo, or use the Render CLI.
+services:
+  - type: web
+    name: tetherline-sandbox
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerContext: .
+    dockerfilePath: ./sandbox/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: SANDBOX_ALLOW_PUBLIC_BIND
+        value: "1"
+      - key: SANDBOX_MAX_SESSIONS
+        value: "4"
+      - key: SANDBOX_SESSION_TTL_SECS
+        value: "1800"
