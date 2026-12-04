@@ -7,11 +7,13 @@ export function GuidedDemo({
   preset,
   simulation,
   execution,
+  showHeader = true,
 }: {
   session: SessionInfo | null;
   preset: Preset | null;
   simulation: ExecutionEvidence | null;
   execution: ExecutionEvidence | null;
+  showHeader?: boolean;
 }) {
   const normalCommitted =
     preset === "default" && execution?.mode === "place" && execution.response.accepted;
@@ -44,10 +46,14 @@ export function GuidedDemo({
 
   return (
     <section aria-label="Guided demonstration" className="border border-line bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-[11.5px] font-semibold text-ink">Guided demonstration</h2>
-        <span className="text-[10px] text-faint">Real API calls only · no local result is simulated</span>
-      </div>
+      {showHeader ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+          <h2 className="text-[11.5px] font-semibold text-ink">Guided demonstration</h2>
+          <span className="text-[10px] text-faint">
+            Real API calls only · no local result is simulated
+          </span>
+        </div>
+      ) : null}
       <ol className="grid sm:grid-cols-5 sm:divide-x sm:divide-line">
         {steps.map((step, index) => (
           <li

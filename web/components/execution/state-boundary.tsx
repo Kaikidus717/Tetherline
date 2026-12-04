@@ -1,22 +1,21 @@
 import type { Refusal } from "@/lib/api";
+import { absBigInt, deltaBigInt } from "@/lib/exact";
 import { cn } from "@/lib/utils";
 
 export interface PrePostMetric {
   label: string;
-  pre: number;
-  post: number | null;
-  format: (value: number) => string;
+  pre: string;
+  post: string | null;
+  format: (value: string) => string;
   group: "quote" | "position";
 }
 
 export type PostKind = "preview" | "committed" | "attempted";
 
 /**
- * A change-focused PRE/POST comparison. Absolute account values are shown
- * exactly; each delta bar is scaled to the largest change in its unit group,
- * so a small movement on a large balance remains visible. A rejected attempt
- * also surfaces the failed constraint and separates the returned POST from the
- * verified final state.
+ * PRE/POST comparison driven entirely by exact decimal strings. Deltas and
+ * group maxima stay in BigInt; only the bounded 0–50% bar width is converted
+ * to Number. Bars show change magnitude, never an authoritative value.
  */
 export function StateBoundary({
   metrics,
@@ -40,18 +39,22 @@ export function StateBoundary({
         ? "bg-accent/85"
         : "bg-danger/75";
 
-  const groupMax = metrics.reduce<Record<"quote" | "position", number>>(
+  const groupMax = metrics.reduce<Record<"quote" | "position", bigint>>(
     (acc, metric) => {
-      if (metric.post !== null) {
-        acc[metric.group] = Math.max(acc[metric.group], Math.abs(metric.post - metric.pre));
+      const delta = deltaBigInt(metric.pre, metric.post);
+      if (delta !== null) {
+        const absolute = absBigInt(delta);
+        if (absolute > acc[metric.group]) acc[metric.group] = absolute;
       }
       return acc;
     },
-    { quote: 0, position: 0 },
+    { quote: 0n, position: 0n },
   );
+
   const allReturnedPostEqualPre =
-    metrics.every((metric) => metric.post === null || metric.post === metric.pre) &&
-    metrics.some((metric) => metric.post !== null);
+    metrics.every(
+      (metric) => metric.post === null || BigInt(metric.post) === BigInt(metric.pre),
+    ) && metrics.some((metric) => metric.post !== null);
   const seenGroups = new Set<string>();
 
   return (
@@ -80,7 +83,7 @@ export function StateBoundary({
         </div>
       </div>
 
-      <div className="hidden grid-cols-[minmax(0,1fr)_72px_minmax(0,1fr)_72px] items-baseline gap-3 border-b border-line px-4 py-1.5 text-[10px] text-faint sm:grid">
+      <div className="hidden grid-cols-[minmax(0,1fr)_88px_minmax(0,1fr)_88px] items-baseline gap-3 border-b border-line px-4 py-1.5 text-[10px] text-faint sm:grid">
         <span>Metric</span>
         <span className="text-right">PRE</span>
         <span>{postLabel}</span>
@@ -89,15 +92,15 @@ export function StateBoundary({
 
       <div className="divide-y divide-line">
         {metrics.map((metric) => {
-          const delta =
-            metric.post === null ? null : Number((metric.post - metric.pre).toFixed(6));
+          const delta = deltaBigInt(metric.pre, metric.post);
+          const absolute = delta === null ? 0n : absBigInt(delta);
           const max = groupMax[metric.group];
           const showGroupCaption = !seenGroups.has(metric.group);
           if (showGroupCaption) seenGroups.add(metric.group);
           const barWidth =
-            delta === null || delta === 0 || max === 0
+            delta === null || delta === 0n || max === 0n
               ? 0
-              : Math.min(50, (Math.abs(delta) / max) * 50);
+              : Number((absolute * 5000n) / max) / 100;
 
           return (
             <div key={metric.label} className="px-4 py-3">
@@ -105,14 +108,14 @@ export function StateBoundary({
                 <div className="mb-1.5 text-[9px] text-faint">
                   {metric.group === "quote"
                     ? `Change magnitude · quote metrics share one scale${
-                        groupMax.quote > 0
-                          ? ` · largest Δ ${metric.format(groupMax.quote)}`
+                        groupMax.quote > 0n
+                          ? ` · largest Δ ${metric.format(groupMax.quote.toString())}`
                           : ""
                       }`
                     : "Change magnitude · position uses its own scale"}
                 </div>
               ) : null}
-              <div className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1fr)_72px] sm:items-baseline sm:gap-3">
+              <div className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_88px_minmax(0,1fr)_88px] sm:items-baseline sm:gap-3">
                 <span className="text-[11.5px] text-muted">{metric.label}</span>
                 <span className="mono text-[11px] text-ink sm:text-right">
                   <span className="mr-1 text-[9px] text-faint sm:hidden">PRE</span>
@@ -120,14 +123,14 @@ export function StateBoundary({
                 </span>
                 <span className="mono text-[11px] text-ink">
                   <span className="mr-1 text-[9px] text-faint sm:hidden">{postLabel}</span>
-                  {metric.post === null ? "—" : metric.format(metric.post)}
+                  {metric.post === null ? "not returned" : metric.format(metric.post)}
                 </span>
                 <span
                   className={cn(
                     "mono text-[10px] sm:text-right",
                     delta === null
                       ? "text-faint"
-                      : delta === 0
+                      : delta === 0n
                         ? "text-muted"
                         : postKind === "attempted"
                           ? "text-danger"
@@ -136,9 +139,9 @@ export function StateBoundary({
                 >
                   {delta === null
                     ? "—"
-                    : delta === 0
+                    : delta === 0n
                       ? "no change"
-                      : `${delta > 0 ? "+" : "−"}${metric.format(Math.abs(delta))}`}
+                      : `${delta > 0n ? "+" : ""}${metric.format(delta.toString())}`}
                 </span>
               </div>
 
@@ -149,7 +152,7 @@ export function StateBoundary({
                     className={cn(
                       "absolute inset-y-0",
                       postTone,
-                      delta !== null && delta >= 0 ? "left-1/2" : "right-1/2",
+                      delta !== null && delta > 0n ? "left-1/2" : "right-1/2",
                     )}
                     style={{ width: `${barWidth}%` }}
                   />
@@ -173,7 +176,8 @@ export function StateBoundary({
                 ) : null}
               </div>
               <div className="mono mt-1 text-[10.5px] text-ink">
-                actual {refusal.actual ?? "—"} · limit {refusal.limit ?? "—"}
+                actual {refusal.actual ?? "not returned"} · limit{" "}
+                {refusal.limit ?? "not returned"} (raw sandbox fields)
               </div>
               <p className="mt-1 text-[10.5px] leading-4 text-muted">{refusal.message}</p>
             </div>

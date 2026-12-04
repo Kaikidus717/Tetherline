@@ -30,7 +30,6 @@ export default function ExecutionPage() {
   const session = useSessionStore((state) => state.session);
   const sessionId = useSessionStore((state) => state.sessionId);
   const sessionPreset = useSessionStore((state) => state.preset);
-  const sessionLabel = useSessionStore((state) => state.label);
   const health = useHealthQuery();
   const { limits, position } = useSandboxQueries();
   const actions = useSessionActions();
@@ -140,12 +139,31 @@ export default function ExecutionPage() {
         onSelect={requestScenario}
       />
 
-      <GuidedDemo
-        session={session}
-        preset={sessionPreset}
-        simulation={execution.simulation}
-        execution={execution.execution}
-      />
+      <div className="border border-line bg-surface md:hidden">
+        <details>
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-[11.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+            Guided demonstration
+            <span className="text-[10px] font-normal text-faint">Real API calls only</span>
+          </summary>
+          <div className="border-t border-line">
+            <GuidedDemo
+              session={session}
+              preset={sessionPreset}
+              simulation={execution.simulation}
+              execution={execution.execution}
+              showHeader={false}
+            />
+          </div>
+        </details>
+      </div>
+      <div className="hidden md:block">
+        <GuidedDemo
+          session={session}
+          preset={sessionPreset}
+          simulation={execution.simulation}
+          execution={execution.execution}
+        />
+      </div>
 
       {!session ? (
         <TerminalEmpty
@@ -159,7 +177,6 @@ export default function ExecutionPage() {
           <TerminalWorkspace
             session={session}
             limits={limits.data}
-            label={sessionLabel}
             preset={sessionPreset ?? "default"}
             form={form}
             simulation={execution.simulation}

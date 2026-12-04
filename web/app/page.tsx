@@ -5,10 +5,9 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { ConnectPanel } from "@/components/command/connect-panel";
-import { ExecutionTape } from "@/components/command/execution-tape";
+import { OperationsHeader } from "@/components/command/operations-header";
 import { ReadinessPanel } from "@/components/command/readiness-panel";
 import { SessionOverview } from "@/components/command/session-overview";
-import { StatusBand } from "@/components/command/status-band";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -77,26 +76,17 @@ export default function CommandCenterPage() {
         />
       ) : null}
 
-      <StatusBand
-        session={session}
-        label={label}
-        limits={limits.data}
-        health={health.data}
-        healthError={health.isError}
-      />
-
       {session ? (
-        <SessionOverview
-          session={session}
-          label={label}
-          limits={limits.data}
-          margin={margin.data}
-          position={position.data}
-          health={health.data}
-          busy={actions.busy}
-          onPause={() => actions.pause.mutate()}
-          onResume={() => actions.resume.mutate()}
-        />
+        <>
+          <OperationsHeader session={session} label={label} limits={limits.data} />
+          <SessionOverview
+            session={session}
+            label={label}
+            limits={limits.data}
+            margin={margin.data}
+            position={position.data}
+          />
+        </>
       ) : (
         <div className="grid items-stretch gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
@@ -111,23 +101,6 @@ export default function CommandCenterPage() {
           </div>
         </div>
       )}
-
-      <section className="panel" aria-labelledby="tape-heading">
-        <div className="panel-header">
-          <h2 id="tape-heading" className="panel-title">
-            Recent execution activity
-          </h2>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-[10px] text-faint sm:inline">
-              In-memory · this browser session
-            </span>
-            <Link href="/history" className="text-[10.5px] text-muted hover:text-ink">
-              Full session audit
-            </Link>
-          </div>
-        </div>
-        <ExecutionTape />
-      </section>
 
       <ConfirmDialog
         open={resetOpen}

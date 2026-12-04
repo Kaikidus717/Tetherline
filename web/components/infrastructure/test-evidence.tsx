@@ -9,7 +9,6 @@ const evidence = [
 ];
 
 const total = evidence.reduce((sum, item) => sum + item.count, 0);
-const max = Math.max(...evidence.map((item) => item.count));
 
 export function TestEvidence() {
   return (
@@ -20,34 +19,29 @@ export function TestEvidence() {
             Test evidence
           </h2>
           <p className="mt-0.5 text-[10.5px] text-faint">
-            Static reported evidence · 2026-12-03
+            Historical reported results · audit dated 2026-12-03 · commit 8221015
           </p>
         </div>
-        <span className="text-[10px] text-muted">Not a live CI feed</span>
+        <span className="text-[10px] text-muted">Not live CI</span>
       </div>
 
       <div className="px-4 py-3">
-        <div className="space-y-2">
+        <dl className="divide-y divide-line border-y border-line">
           {evidence.map((item) => (
-            <div key={item.name} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
-              <span className="text-[11px] text-muted">{item.name}</span>
-              <span className="mono text-right text-[11px] text-ink">{item.count}</span>
-              <div className="col-span-2 h-1 bg-raised" aria-hidden="true">
-                <div
-                  className="h-full bg-accent/70"
-                  style={{ width: `${(item.count / max) * 100}%` }}
-                />
-              </div>
+            <div key={item.name} className="flex items-baseline justify-between gap-3 py-2">
+              <dt className="text-[11px] text-muted">{item.name}</dt>
+              <dd className="mono text-[12px] text-ink">{item.count}</dd>
             </div>
           ))}
-        </div>
-        <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2">
-          <span className="text-[10px] text-faint">Reported total</span>
-          <span className="mono text-[16px] text-ink">{total}</span>
-        </div>
+          <div className="flex items-baseline justify-between gap-3 py-2">
+            <dt className="text-[10px] font-medium text-ink">Reported total</dt>
+            <dd className="mono text-[13px] text-ink">{total}</dd>
+          </div>
+        </dl>
         <p className="mt-2 text-[10px] leading-4 text-faint">
-          Counts are copied from the dated test audit. They are not polled from a CI system and
-          do not measure the current running sandbox.
+          These are historical counts copied from the dated internal audit. They are not a live
+          CI feed and do not describe the current running sandbox. The corresponding Rust,
+          TypeScript SDK and MCP test sources are in this repository.
         </p>
       </div>
     </section>

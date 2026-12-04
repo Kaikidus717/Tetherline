@@ -21,11 +21,7 @@ export function ObservationRecorder() {
       return;
     }
     if (margin.data) {
-      record(
-        `${label}:${startedAt}`,
-        margin.data.margin,
-        session.market.quoteDecimals,
-      );
+      record(`${label}:${startedAt}`, margin.data.margin);
     }
   }, [label, margin.data, margin.dataUpdatedAt, record, reset, session, startedAt]);
 

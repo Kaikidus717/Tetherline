@@ -21,67 +21,56 @@ export function MandateIdentity({
           ? { label: "Paused", tone: "warning" as const }
           : { label: "Active", tone: "success" as const };
 
-  return (
-    <section className="panel" aria-labelledby="identity-heading">
-      <div className="panel-header">
-        <div>
-          <h2 id="identity-heading" className="panel-title">
-            Mandate identity
-          </h2>
-          <p className="mt-0.5 text-[10.5px] text-faint">
-            Owner-defined authority for this sandbox session
-          </p>
-        </div>
+  if (!session) {
+    return (
+      <div className="flex items-center justify-between gap-3 border-y border-line px-3 py-2.5">
+        <span className="text-[11px] text-muted">Mandate identity</span>
         <StatusIndicator label={status.label} tone={status.tone} live />
       </div>
+    );
+  }
 
-      {!session ? (
-        <p className="px-4 py-6 text-[12px] leading-5 text-muted">
-          Addresses and mandate metadata appear after a sandbox session starts.
-        </p>
-      ) : (
-        <div className="grid gap-x-6 gap-y-3 px-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Session" value={label ?? "—"} mono />
-          <Field label="Market" value={`${session.market.symbol}-PERP`} mono />
-          <Field label="Preset" value={session.preset === "risk_breach" ? "Risk breach" : "Normal"} />
-          <AddressField label="Owner" value={session.owner} />
-          <AddressField label="Agent" value={session.agent} />
-          <AddressField label="Phoenix trader" value={session.traderAccount} />
-          <AddressField label="Mandate PDA" value={session.mandate} />
-          <AddressField label="Guard PDA" value={session.guard} />
-          <AddressField label="Orderbook" value={session.orderbook} />
+  return (
+    <section className="border-y border-line bg-surface/40" aria-label="Mandate identity">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+          <StatusIndicator label={status.label} tone={status.tone} live />
+          <span>
+            Session <span className="mono text-ink">{label ?? "—"}</span>
+          </span>
+          <span>
+            Market <span className="mono text-ink">{session.market.symbol}-PERP</span>
+          </span>
+          <span>
+            Preset{" "}
+            <span className="text-ink">
+              {session.preset === "risk_breach" ? "Risk breach" : "Normal"}
+            </span>
+          </span>
         </div>
-      )}
+        <span className="text-[10px] text-faint">
+          Owner-defined · read-only sandbox preset
+        </span>
+      </div>
+      <dl className="grid grid-cols-2 border-t border-line sm:grid-cols-3 xl:grid-cols-6">
+        <Identifier label="Owner" value={session.owner} />
+        <Identifier label="Agent" value={session.agent} />
+        <Identifier label="Phoenix trader" value={session.traderAccount} />
+        <Identifier label="Mandate PDA" value={session.mandate} />
+        <Identifier label="Guard PDA" value={session.guard} />
+        <Identifier label="Orderbook" value={session.orderbook} />
+      </dl>
     </section>
   );
 }
 
-function Field({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
+function Identifier({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <div className="text-[9.5px] text-faint">{label}</div>
-      <div className={mono ? "mono mt-0.5 truncate text-[11px] text-ink" : "mt-0.5 truncate text-[11.5px] text-ink"}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function AddressField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[9.5px] text-faint">{label}</div>
-      <div className="mt-0.5">
+    <div className="min-w-0 border-t border-line px-3 py-1.5 first:border-t-0 sm:border-l sm:border-t-0 sm:first:border-l-0 xl:border-t-0">
+      <dt className="text-[9px] text-faint">{label}</dt>
+      <dd className="mt-0.5">
         <CodeValue value={value} truncate label={`Copy ${label}`} />
-      </div>
+      </dd>
     </div>
   );
 }

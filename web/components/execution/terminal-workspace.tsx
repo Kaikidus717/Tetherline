@@ -13,7 +13,6 @@ import { RiskAssessmentPanel } from "./risk-assessment-panel";
 export function TerminalWorkspace({
   session,
   limits,
-  label,
   preset,
   form,
   simulation,
@@ -31,7 +30,6 @@ export function TerminalWorkspace({
 }: {
   session: SessionInfo | null;
   limits: LimitsResponse | undefined;
-  label: string | null;
   preset: Preset;
   form: UseFormReturn<OrderFormValues>;
   simulation: ExecutionEvidence | null;
@@ -48,20 +46,8 @@ export function TerminalWorkspace({
   onExecute: (values: OrderFormValues) => void;
 }) {
   return (
-    <div className="panel grid overflow-hidden divide-y divide-line xl:grid-cols-[232px_minmax(0,420px)_minmax(0,1fr)] xl:divide-x xl:divide-y-0">
-      <div className="order-2 xl:order-none">
-        <AgentMandatePanel
-          session={session}
-          limits={limits}
-          label={label}
-          busy={busy}
-          onPause={onPause}
-          onResume={onResume}
-          onClose={onClose}
-        />
-      </div>
-
-      <div className="order-1 xl:order-none">
+    <div className="panel grid overflow-hidden xl:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] xl:divide-x xl:divide-line">
+      <div className="min-w-0">
         <OrderTicket
           form={form}
           session={session}
@@ -76,7 +62,15 @@ export function TerminalWorkspace({
         />
       </div>
 
-      <div className="order-3 border-line xl:order-none xl:border-l" aria-label="Execution boundary assessment">
+      <div className="min-w-0 divide-y divide-line border-t border-line xl:border-t-0">
+        <AgentMandatePanel
+          session={session}
+          limits={limits}
+          busy={busy}
+          onPause={onPause}
+          onResume={onResume}
+          onClose={onClose}
+        />
         <RiskAssessmentPanel
           session={session}
           limits={limits}

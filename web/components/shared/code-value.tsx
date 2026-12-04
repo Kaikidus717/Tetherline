@@ -11,11 +11,11 @@ interface CodeValueProps {
 
 export function CodeValue({ value, className, copy = true, label, truncate = false }: CodeValueProps) {
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
+    <span className={cn("inline-flex w-full min-w-0 max-w-full items-center gap-1.5", className)}>
       <span
         className={cn(
-          "mono text-[11px] text-ink",
-          truncate ? "max-w-[18ch] truncate" : "break-all",
+          "mono min-w-0 flex-1 text-[11px] text-ink",
+          truncate ? "truncate" : "break-all",
         )}
         title={value}
       >

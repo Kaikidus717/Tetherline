@@ -42,7 +42,7 @@ a limit or a measurement, it is removed.
 | Amber | `#FFB547` | Preview, caution, environment disclosure |
 | Blue | `#075985` / `#4AA3CF` | Secondary chart series and provenance |
 | Purple | `#9945FF` | One rare Solana provenance marker; never decorative |
-| Text | `#F4F7FA` / `#8493A5` / `#66788B` | Primary / secondary / faint |
+| Text | `#F4F7FA` / `#8493A5` / `#7C8EA3` | Primary / secondary / faint |
 
 State is never color alone: every rail, badge and alert carries a word (`Healthy`, `Near limit`,
 `Breached`, `No ceiling`, `Preview`, `Committed`, `Attempted`, `Verified unchanged`).
@@ -56,19 +56,36 @@ State is never color alone: every rail, badge and alert carries a word (`Healthy
 - Faint 48px measurement grids appear only behind real charts (`instrument-grid`).
 - Tables are ruled ledgers (`ledger-table`), not boxed grids. Wide tables scroll horizontally.
 
+## Navigation
+
+- **Desktop (`md` and up)**: horizontal top navigation with the wordmark, five text-only route
+  links, environment disclosure, session, agent state and sandbox status. Zero navigation icons.
+  No sidebar and no 224px content offset.
+- **Mobile (below `md`)**: compact top header plus a fixed bottom navigation with exactly five
+  icon-only links (`layout-dashboard`, `terminal`, `shield-check`, `history`, `server`). No visible
+  route labels, no hamburger, no drawer, no horizontal scrolling. Each icon link has an accessible
+  name and `aria-current`; the active state also gets a top bar and restrained surface. The bar
+  respects the bottom safe-area inset, and page content reserves bottom padding so controls are
+  not covered at the end of the page.
+- At tablet widths the text navigation remains visible; status items compact rather than collide.
+- A skip link targets the main content.
+
 ## Composition by route
 
-- **Command Center**: status band → metric ribbon → risk field + delegated authority → margin
-  observations + alerts/environment → execution activity. No KPI card row.
-- **Execution Terminal**: scenario strip → guided sequence → three-panel cockpit (authority,
-  ticket, assessment) → full-width PRE/POST boundary → execution evidence. The order ticket is
-  ordered first on mobile.
-- **Risk & Mandates**: identity → constraint ledger with state summary, rails and price corridor
-  → live Hawkeye readings. Configuration is visibly read-only.
-- **Execution History**: outcome composition → in-memory disclosure → ledger table + sticky record
-  inspector. Filters stay attached to the table.
-- **Infrastructure**: health strip → integrity chain → program information + static test evidence
-  → provenance manifest → numbered environment disclosure.
+- **Command Center**: operational identity band → risk posture (dominant free-collateral reading,
+  account readings, selective constraint overview) + alerts/authority envelope/margin observations
+  rail → full-width recent execution activity. No duplicate agent/session/market panels.
+- **Execution Terminal**: scenario strip → guided demonstration (collapsed on mobile) → two-region
+  execution workspace (order ticket + authority/assessment) → full-width PRE/POST boundary →
+  execution evidence. The order ticket is first on mobile.
+- **Risk & Mandates**: compact identity strip → grouped constraint map (semantic groups in two
+  columns on wide screens) with measurable-state summary → current sandbox reading. Read-only
+  configuration is explained once. No mandate-life percentage.
+- **Execution History**: proportionate session outcomes → in-memory disclosure → desktop ledger
+  table / mobile record list → record inspector. Selecting a record scrolls to the inspector on
+  mobile; filters and URL selection stay synchronized.
+- **Infrastructure**: health strip → integrity chain → program information + historical test
+  evidence (counts, no chart) → provenance manifest → numbered environment disclosure.
 
 ## Data visualization rules
 
@@ -77,19 +94,31 @@ Every chart is tied to a real API field:
 | Visual | Source | Unit | Kind |
 |---|---|---|---|
 | Risk rails | `limits.mandate`, `margin`, `position` | orders, base lots, quote | Snapshot |
-| Mandate life rail | `limits.currentSlot`, `expiresAtSlot` | slots | Snapshot |
+| Mandate remaining lifetime | `limits.currentSlot`, `expiresAtSlot` | slots | Snapshot distance, no percentage |
 | Floor rails | `minFreeCollateralQuoteLots`, `minCollateralQuoteLots` | quote | Snapshot |
-| Margin observations | repeated genuine `GET /margin` reads | quote | Session-local time series |
-| Margin composition | `GET /margin` fields | quote | Snapshot comparison |
-| PRE/POST boundary | `OrderResponse.pre`, `post`, `postPosition`, `state` | quote, base lots | Response snapshot |
-| Price corridor | mandate tick bounds, market defaults, Hawkeye mark | ticks | Snapshot |
-| Outcome composition | in-memory order responses | records | Session-local distribution |
+| Margin observations | repeated genuine `GET /margin` reads | quote | Session-local series; snapshot at 1 read, point-to-point at 2–3, chart only at 4+ |
+| Margin relationships | `GET /margin` fields | quote | Snapshot; not additive and duplicates omitted |
+| PRE/POST boundary | `OrderResponse.pre`, `post`, `postPosition`, `state` | quote, base lots | Response snapshot, exact BigInt deltas |
+| Price corridor | mandate tick bounds, market defaults, Hawkeye mark | ticks | Shared scale, outside values not clamped |
+| Outcome composition | in-memory order responses | records | Session-local; bar only at 4+ records |
 | Artifact integrity chain | `GET /health` artifacts | SHA-256 | Snapshot |
-| Test evidence bars | static dated audit counts | tests | Static report |
+| Test evidence | historical dated audit counts | tests | Reported evidence, no chart |
 
 No chart is drawn when the unit or the field is missing. A rail with no configured ceiling says
-`No ceiling`; it is not a 100% bar. A read-only simulation is never called a rollback. An attempted
-POST value is never presented as final account state.
+`No configured ceiling`; it is not a 100% bar. A missing margin or position reading says
+`Reading unavailable` or `Unavailable`; it is never substituted with zero. A configured floor with
+no reading is `Reading unavailable`, not breached. A read-only simulation is never called a
+rollback. An attempted POST value is never presented as final account state. An off-corridor price
+marker is plotted at its actual position, not clamped onto the boundary.
+
+## Data precision
+
+- On-chain quantities are decimal strings; authoritative values remain `string`/`BigInt`.
+- Deltas, headroom, floors, ceilings, remaining slots and comparisons use exact integer arithmetic.
+- `Number` is used only for bounded chart geometry; `safeChartNumber` returns `null` above
+  `Number.MAX_SAFE_INTEGER` and the chart falls back to an exact table.
+- Large u64 values, negative base-lot positions, zero denominators and unreachable readings are
+  covered by unit tests.
 
 ## Omissions that are intentional
 

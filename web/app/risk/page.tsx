@@ -26,7 +26,7 @@ export default function RiskPage() {
     <div className="space-y-4">
       <PageHeader
         title="Risk & Mandates"
-        subtitle="The owner-defined authority boundary for autonomous execution: constraints, current utilization and the live Hawkeye account view. Configuration is read-only in this sandbox."
+        subtitle="The owner-defined authority boundary for autonomous execution: every configured constraint, current utilization and the latest Hawkeye sandbox reading. Configuration is read-only."
         actions={
           session ? (
             <>
@@ -71,9 +71,9 @@ export default function RiskPage() {
       <div className="flex items-start gap-2.5 border border-line bg-surface px-3 py-2.5">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-faint" aria-hidden="true" />
         <p className="text-[11px] leading-5 text-muted">
-          <span className="font-medium text-ink">Read-only configuration.</span> The sandbox has
-          no update-mandate endpoint, so no editable form is presented. Pause, resume and close
-          call the real owner paths.
+          <span className="font-medium text-ink">Read-only mandate configuration.</span> The
+          sandbox exposes pause, resume and close, but no update-mandate endpoint. No editable
+          configuration is implied.
         </p>
       </div>
 
@@ -91,10 +91,14 @@ export default function RiskPage() {
           </div>
           <section className="panel xl:col-span-4" aria-labelledby="live-heading">
             <div className="panel-header">
-              <h2 id="live-heading" className="panel-title">
-                Live readings
-              </h2>
-              <span className="text-[10px] text-faint">Hawkeye</span>
+              <div>
+                <h2 id="live-heading" className="panel-title">
+                  Current sandbox reading
+                </h2>
+                <p className="mt-0.5 text-[10px] text-faint">
+                  Hawkeye view · not a live venue feed
+                </p>
+              </div>
             </div>
             <LiveReadings
               session={session}

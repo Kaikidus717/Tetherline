@@ -68,7 +68,7 @@ export function EvidenceReceipt({
             value={formatQuoteLots(response.post.maintenanceMarginQuoteLots, decimals)}
           />
           <Field
-            label="Position · base lots"
+            label={isSimulation ? "Position · preview" : "Position · current read"}
             value={
               isSimulation
                 ? response.postPosition
@@ -76,7 +76,7 @@ export function EvidenceReceipt({
                   : "—"
                 : position?.position
                   ? formatBaseLots(position.position.baseLots)
-                  : "—"
+                  : "Unavailable"
             }
           />
           <Field

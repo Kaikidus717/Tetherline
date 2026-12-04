@@ -54,6 +54,14 @@ function HistoryContent() {
     const next = new URLSearchParams(params.toString());
     next.set("execution", id);
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      window.setTimeout(() => {
+        document.getElementById("record-detail")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 60);
+    }
   };
 
   return (
@@ -102,12 +110,6 @@ function HistoryContent() {
             />
           </div>
 
-          {records.length > 0 && filtered.length > 0 ? (
-            <p className="px-4 pt-2 text-[10px] text-faint sm:hidden">
-              Scroll horizontally for market, side, quantity and signature.
-            </p>
-          ) : null}
-
           {records.length === 0 ? (
             <EmptyState
               icon={Activity}
@@ -131,7 +133,10 @@ function HistoryContent() {
           )}
         </section>
 
-        <aside className="min-w-0 xl:col-span-4 xl:sticky xl:top-[72px]">
+        <aside
+          id="record-detail"
+          className="min-w-0 scroll-mt-28 xl:col-span-4 xl:sticky xl:top-[72px]"
+        >
           {selected ? (
             <ExecutionDetail record={selected} />
           ) : (

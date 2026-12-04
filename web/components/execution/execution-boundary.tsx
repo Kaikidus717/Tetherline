@@ -3,7 +3,6 @@
 import type { ExecutionEvidence } from "@/hooks/use-execution";
 import type { PositionResponse, SessionInfo } from "@/lib/api";
 import { formatBaseLots, formatQuoteLots } from "@/lib/format";
-import { toBigInt } from "@/lib/format";
 
 import { StateBoundary, type PrePostMetric } from "./state-boundary";
 
@@ -48,29 +47,29 @@ export function ExecutionBoundary({
   const metrics: PrePostMetric[] = [
     {
       label: "Collateral · quote",
-      pre: Number(toBigInt(pre.collateralQuoteLots)),
-      post: Number(toBigInt(post.collateralQuoteLots)),
+      pre: pre.collateralQuoteLots,
+      post: post.collateralQuoteLots,
       format: (value) => formatQuoteLots(value, decimals),
       group: "quote",
     },
     {
       label: "Free collateral · quote",
-      pre: Number(toBigInt(pre.freeCollateralQuoteLots)),
-      post: Number(toBigInt(post.freeCollateralQuoteLots)),
+      pre: pre.freeCollateralQuoteLots,
+      post: post.freeCollateralQuoteLots,
       format: (value) => formatQuoteLots(value, decimals),
       group: "quote",
     },
     {
       label: "Initial margin · quote",
-      pre: Number(toBigInt(pre.initialMarginQuoteLots)),
-      post: Number(toBigInt(post.initialMarginQuoteLots)),
+      pre: pre.initialMarginQuoteLots,
+      post: post.initialMarginQuoteLots,
       format: (value) => formatQuoteLots(value, decimals),
       group: "quote",
     },
     {
       label: "Maintenance margin · quote",
-      pre: Number(toBigInt(pre.maintenanceMarginQuoteLots)),
-      post: Number(toBigInt(post.maintenanceMarginQuoteLots)),
+      pre: pre.maintenanceMarginQuoteLots,
+      post: post.maintenanceMarginQuoteLots,
       format: (value) => formatQuoteLots(value, decimals),
       group: "quote",
     },
@@ -79,8 +78,8 @@ export function ExecutionBoundary({
   if (isSimulation && currentPosition) {
     metrics.push({
       label: "Position · base lots",
-      pre: Number(toBigInt(currentPosition.baseLots)),
-      post: previewPosition ? Number(toBigInt(previewPosition.baseLots)) : null,
+      pre: currentPosition.baseLots,
+      post: previewPosition ? previewPosition.baseLots : null,
       format: (value) => formatBaseLots(value),
       group: "position",
     });

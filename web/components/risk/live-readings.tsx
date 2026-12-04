@@ -8,7 +8,7 @@ import {
   toBigInt,
 } from "@/lib/format";
 
-function Field({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
       <dt className="text-[10.5px] text-muted">{label}</dt>
@@ -31,6 +31,13 @@ export function LiveReadings({
   const decimals = session.market.quoteDecimals;
   const m = margin?.margin;
   const p = position?.position;
+  const exposure =
+    p === undefined
+      ? null
+      : (() => {
+          const raw = toBigInt(p.baseLots);
+          return raw < 0n ? -raw : raw;
+        })();
 
   const alerts: string[] = [];
   if (limits.expired) alerts.push("The mandate is expired; guarded orders are refused.");
@@ -57,72 +64,128 @@ export function LiveReadings({
   return (
     <div>
       <div className="border-b border-line px-4 py-3">
-        <h3 className="text-[11px] font-medium text-ink">Hawkeye account view</h3>
-        {m ? (
-          <dl className="mt-1 divide-y divide-line">
-            <Field label="Collateral" value={formatQuoteLots(m.collateralQuoteLots, decimals)} />
-            <Field
-              label="Free collateral"
-              value={formatQuoteLots(m.freeCollateralQuoteLots, decimals)}
-            />
-            <Field
-              label="Initial margin"
-              value={formatQuoteLots(m.initialMarginQuoteLots, decimals)}
-            />
-            <Field
-              label="Maintenance margin"
-              value={formatQuoteLots(m.maintenanceMarginQuoteLots, decimals)}
-            />
-            <Field
-              label="Unrealized PnL"
-              value={formatQuoteLotsSigned(m.discountedUnrealizedPnlQuoteLots, decimals)}
-            />
-            <Field label="Positions" value={String(m.positionCount)} />
-            <Field label="Liquidatable" value={m.isLiquidatable ? "Yes" : "No"} />
-            <Field label="Risk state / tier" value={`${m.riskState} / ${m.riskTier}`} />
-          </dl>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="text-[10px] text-faint">Liquidatable</div>
+            <div
+              className={
+                m?.isLiquidatable
+                  ? "mt-0.5 text-[18px] font-semibold text-danger"
+                  : "mt-0.5 text-[18px] font-semibold text-ink"
+              }
+            >
+              {m ? (m.isLiquidatable ? "Yes" : "No") : "Unavailable"}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] text-faint">Free collateral</div>
+            <div className="mono mt-0.5 text-[18px] leading-none text-ink">
+              {m ? formatQuoteLots(m.freeCollateralQuoteLots, decimals) : "Unavailable"}
+            </div>
+            {m ? <div className="mt-0.5 text-[9.5px] text-faint">quote</div> : null}
+          </div>
+        </div>
+
+        {!m ? (
+          <p className="mt-2 text-[11px] leading-5 text-muted">
+            Hawkeye margin read unavailable. No liquidatable or risk state is inferred.
+          </p>
         ) : (
-          <p className="mt-1 text-[11px] text-muted">Margin read unavailable.</p>
+          <dl className="mt-2 divide-y divide-line border-t border-line">
+            <Row
+              label="Maintenance margin"
+              value={`${formatQuoteLots(m.maintenanceMarginQuoteLots, decimals)} quote`}
+            />
+            <Row
+              label="Net exposure"
+              value={
+                exposure === null
+                  ? "Position read unavailable"
+                  : `${formatBaseLots(exposure.toString())} base lots`
+              }
+            />
+            <Row
+              label="Collateral"
+              value={`${formatQuoteLots(m.collateralQuoteLots, decimals)} quote`}
+            />
+          </dl>
         )}
       </div>
 
       <div className="border-b border-line px-4 py-3">
         <h3 className="text-[11px] font-medium text-ink">Position</h3>
         {p ? (
-          <dl className="mt-1 divide-y divide-line">
-            <Field label="Base lots" value={formatBaseLots(p.baseLots)} />
-            <Field label="Mark price" value={`${formatInteger(p.markPriceTicks)} ticks`} />
-            <Field
-              label="Entry price"
-              value={`${formatInteger(p.entryPriceQuoteLotsPerBaseLot)} raw quote/base`}
-            />
-            <Field
-              label="Position value"
-              value={formatQuoteLots(p.positionValueQuoteLots, decimals)}
-            />
-            <Field
-              label="Unrealized PnL"
-              value={formatQuoteLotsSigned(p.discountedUnrealizedPnlQuoteLots, decimals)}
-            />
-            <Field
-              label="Has position or orders"
-              value={p.hasPositionOrOrders ? "Yes" : "No"}
-            />
-          </dl>
+          <>
+            <dl className="mt-1 divide-y divide-line">
+              <Row label="Base lots" value={formatBaseLots(p.baseLots)} />
+              <Row label="Mark price" value={`${formatInteger(p.markPriceTicks)} ticks`} />
+              <Row
+                label="Unrealized PnL"
+                value={formatQuoteLotsSigned(p.discountedUnrealizedPnlQuoteLots, decimals)}
+              />
+            </dl>
+            <details className="mt-1.5">
+              <summary className="cursor-pointer text-[10px] text-muted hover:text-ink">
+                Secondary position fields
+              </summary>
+              <dl className="mt-1 divide-y divide-line">
+                <Row
+                  label="Entry price"
+                  value={`${formatInteger(p.entryPriceQuoteLotsPerBaseLot)} raw quote/base`}
+                />
+                <Row
+                  label="Position value"
+                  value={`${formatQuoteLots(p.positionValueQuoteLots, decimals)} quote`}
+                />
+                <Row label="Risk state / tier" value={`${p.riskState} / ${p.riskTier}`} />
+                <Row
+                  label="Has position or orders"
+                  value={p.hasPositionOrOrders ? "Yes" : "No"}
+                />
+              </dl>
+            </details>
+          </>
         ) : (
-          <p className="mt-1 text-[11px] text-muted">Position read unavailable.</p>
+          <p className="mt-1 text-[11px] leading-5 text-muted">
+            Position read unavailable. This is not a confirmed flat position.
+          </p>
         )}
         <p className="mt-2 text-[10px] leading-4 text-faint">
-          The sandbox exposes no liquidation price. Entry price is shown in its raw on-chain unit,
-          not converted to a market quote.
+          The sandbox exposes no liquidation price. Entry price is in its raw on-chain unit, not
+          converted to a market quote.
         </p>
+      </div>
+
+      <div className="border-b border-line px-4 py-3">
+        <details>
+          <summary className="cursor-pointer text-[10.5px] text-muted hover:text-ink">
+            Secondary margin fields
+          </summary>
+          {m ? (
+            <dl className="mt-1 divide-y divide-line">
+              <Row
+                label="Initial margin"
+                value={`${formatQuoteLots(m.initialMarginQuoteLots, decimals)} quote`}
+              />
+              <Row
+                label="Unrealized PnL"
+                value={formatQuoteLotsSigned(m.discountedUnrealizedPnlQuoteLots, decimals)}
+              />
+              <Row label="Position count" value={String(m.positionCount)} />
+              <Row label="Risk state / tier" value={`${m.riskState} / ${m.riskTier}`} />
+            </dl>
+          ) : (
+            <p className="mt-1 text-[11px] text-muted">Margin read unavailable.</p>
+          )}
+        </details>
       </div>
 
       <div className="px-4 py-3">
         <h3 className="text-[11px] font-medium text-ink">Active alerts</h3>
         {alerts.length === 0 ? (
           <p className="mt-1 text-[11px] leading-5 text-muted">
-            No active alert in the returned state. This is not a safety guarantee.
+            No active alert in the current sandbox reading. This is not a safety guarantee or a
+            claim that no risk exists.
           </p>
         ) : (
           <ul className="mt-1.5 space-y-1.5">

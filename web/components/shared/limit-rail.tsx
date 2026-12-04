@@ -3,7 +3,7 @@ import { formatInteger, isU64Max, ratioPercent, toBigInt } from "@/lib/format";
 
 interface LimitRailProps {
   label: string;
-  actual: string;
+  actual: string | null;
   limit: string | null;
   unit: string;
   format?: (value: string) => string;
@@ -13,8 +13,8 @@ interface LimitRailProps {
 
 /**
  * Actual against a configured ceiling, using only values in the same unit.
- * If the mandate disabled the ceiling, the rail states that instead of
- * drawing a fabricated utilization.
+ * A missing reading is "Reading unavailable"; an absent ceiling is "No
+ * configured ceiling". Neither is a healthy utilization.
  */
 export function LimitRail({
   label,
@@ -26,15 +26,12 @@ export function LimitRail({
   className,
 }: LimitRailProps) {
   const unlimited = !limit || isU64Max(limit);
-  const actualValue = toBigInt(actual);
+  const actualValue = actual === null ? null : toBigInt(actual);
   const limitValue = unlimited || !limit ? null : toBigInt(limit);
-  const percent = limitValue === null ? null : ratioPercent(actualValue, limitValue);
+  const evaluated = actualValue !== null && limitValue !== null;
+  const percent = evaluated ? ratioPercent(actualValue!, limitValue!) : null;
   const headroom =
-    limitValue === null
-      ? null
-      : limitValue > actualValue
-        ? limitValue - actualValue
-        : 0n;
+    evaluated && limitValue! > actualValue! ? limitValue! - actualValue! : evaluated ? 0n : null;
   const tone =
     percent === null
       ? "neutral"
@@ -43,12 +40,13 @@ export function LimitRail({
         : percent >= 80
           ? "warning"
           : "accent";
-  const status =
-    percent === null
-      ? "No ceiling"
-      : percent >= 100
+  const status = unlimited
+    ? "No configured ceiling"
+    : actualValue === null
+      ? "Reading unavailable"
+      : percent! >= 100
         ? "Breached"
-        : percent >= 80
+        : percent! >= 80
           ? "Near limit"
           : "Healthy";
 
@@ -70,7 +68,7 @@ export function LimitRail({
         </span>
         <span className="flex items-baseline gap-2">
           <span className="mono text-[11px] text-ink">
-            {format(actualValue.toString())}
+            {actualValue === null ? "not read" : format(actualValue.toString())}
             <span className="text-faint">
               {" "}
               / {unlimited ? "no ceiling" : format(limitValue!.toString())}
@@ -92,30 +90,29 @@ export function LimitRail({
 
       <div
         className="relative mt-2 h-2 overflow-hidden border border-line bg-raised"
-        role="progressbar"
-        aria-label={`${label}: ${status}, ${format(actualValue.toString())} of ${
-          unlimited ? "no configured ceiling" : format(limitValue!.toString())
-        } ${unit}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent === null ? undefined : Math.round(Math.min(100, percent))}
+        role={evaluated ? "progressbar" : undefined}
+        aria-label={
+          evaluated
+            ? `${label}: ${status}, ${format(actualValue!.toString())} of ${format(limitValue!.toString())} ${unit}`
+            : `${label}: ${status}`
+        }
+        aria-valuemin={evaluated ? 0 : undefined}
+        aria-valuemax={evaluated ? 100 : undefined}
+        aria-valuenow={
+          evaluated ? Math.round(Math.min(100, percent!)) : undefined
+        }
       >
-        <div
-          className={cn(
-            "h-full transition-[width] duration-150",
-            tone === "accent" && "bg-accent/85",
-            tone === "warning" && "bg-warning/85",
-            tone === "danger" && "bg-danger/85",
-            tone === "neutral" && "bg-faint/40",
-          )}
-          style={{ width: `${percent === null ? 0 : Math.min(100, percent)}%` }}
-        />
-        {percent === null ? (
-          <div className="absolute inset-0 flex items-center">
-            <div className="h-px w-full bg-line-strong" aria-hidden="true" />
-          </div>
-        ) : (
+        {evaluated ? (
           <>
+            <div
+              className={cn(
+                "h-full transition-[width] duration-150",
+                tone === "accent" && "bg-accent/85",
+                tone === "warning" && "bg-warning/85",
+                tone === "danger" && "bg-danger/85",
+              )}
+              style={{ width: `${Math.min(100, percent!)}%` }}
+            />
             <span
               className="absolute inset-y-0 left-[80%] w-px bg-background/70"
               aria-hidden="true"
@@ -125,19 +122,35 @@ export function LimitRail({
               aria-hidden="true"
             />
           </>
+        ) : (
+          <div className="absolute inset-0 flex items-center">
+            <div
+              className={cn(
+                "h-px w-full",
+                actualValue === null ? "bg-line-strong" : "bg-faint/40",
+              )}
+              aria-hidden="true"
+            />
+          </div>
         )}
       </div>
 
       <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-[10px] text-muted">
         <span className="mono">
-          {percent === null ? `${unit} · unlimited` : `${percent.toFixed(1)}% used`}
+          {unlimited
+            ? `${unit} · no ceiling`
+            : actualValue === null
+              ? "Not evaluated"
+              : `${percent!.toFixed(1)}% used`}
         </span>
         <span className="mono">
-          {headroom === null
-            ? "No configured ceiling"
-            : headroom === 0n
-              ? "No headroom"
-              : `${format(headroom.toString())} ${unit} headroom`}
+          {unlimited
+            ? "No utilization calculated"
+            : actualValue === null
+              ? "No status inferred"
+              : headroom === 0n
+                ? "No headroom"
+                : `${format(headroom!.toString())} ${unit} headroom`}
         </span>
       </div>
       {note ? <p className="mt-1 text-[10px] leading-4 text-faint">{note}</p> : null}

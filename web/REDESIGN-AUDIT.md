@@ -3,6 +3,29 @@
 Date: 2026-12-03. Frontend-only work; the Rust sandbox, on-chain program, API contract, SDK and
 MCP implementation were not changed.
 
+## Final UI pass — navigation and semantics
+
+This pass supersedes the first composition attempt:
+
+- Removed the desktop sidebar, the 224px offset, the mobile drawer and the hamburger.
+- Desktop now uses horizontal top navigation with five text-only links and zero navigation icons.
+- Mobile now uses a fixed bottom bar with five icon-only links and no visible route labels.
+- Command Center now has one operational identity band, a dominant free-collateral posture, a
+  selective constraint overview, an alerts/authority/margin rail, and full-width execution activity.
+- Risk & Mandates now uses a compact identity strip, a grouped constraint map, explicit
+  unconfigured/unavailable states, remaining-slot expiry, and an unclamped shared-scale price
+  corridor.
+- Execution Terminal now uses a two-region workspace (ticket + authority/assessment) instead of
+  three narrow columns; the guide collapses on mobile.
+- History uses a mobile record list with a scroll-to-inspector flow instead of a forced 760px table.
+- Margin observations are snapshot at one read, point-to-point at two or three, and charted only at
+  four or more; duplicate series are omitted.
+- All authoritative quantities remain decimal strings/BigInt. `Number` is used only for bounded
+  chart geometry via `safeChartNumber`; unsafe values fall back to an exact table.
+- Mandate life is shown as remaining slots, not currentSlot/expiresAtSlot as a percentage.
+- Off-corridor price markers are plotted at their actual position, not clamped to the bound.
+- Test evidence is a historical count list with date/commit provenance, not a chart or live CI.
+
 ## Phase 0 — current structure
 
 - Five routes: `/`, `/execution`, `/risk`, `/history`, `/infrastructure`.
@@ -84,6 +107,24 @@ Signature visualizations:
 - Keep `SANDBOX_API_URL` server-only and keep session IDs out of URLs, storage and logs.
 
 ## Final verification
+
+- **Navigation**: desktop horizontal text-only nav with five links and zero icons on all five
+  routes; mobile fixed bottom nav with five icon-only links, no labels and no drawer; all routes
+  reachable at 320–1920px.
+- **TypeScript**: `tsc --noEmit` pass.
+- **Vitest**: 6 files, 19 tests passed (including large u64, unsafe chart conversion, missing
+  margin/position, floor breach, and expiry boundaries).
+- **Playwright**: 2 tests passed on the production build (desktop flow + mobile navigation).
+- **Build**: production build pass; five routes plus proxy and icon emitted.
+- **Responsive**: zero horizontal overflow at 320, 360, 390, 430, 768, 1024, 1440 and 1920.
+- **Console**: final capture with no page errors, failed requests or console errors.
+- **Screenshots**: ten final route captures inspected locally; screenshots are intentionally not
+  committed.
+- **Prior functional checks retained**: session create/close, pause/resume, simulation, committed
+  execution, rejection, real rollback verification, refetch, reset, stale-session invalidation and
+  reset-cap 429 behavior.
+
+### Earlier verification (first pass)
 
 - **TypeScript**: `node ../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` — pass.
 - **Vitest**: `node ../node_modules/vitest/vitest.mjs run` (WSL) — 4 files, 12 tests passed.

@@ -1,5 +1,5 @@
 import {
-  Activity,
+  History,
   LayoutDashboard,
   Server,
   ShieldCheck,
@@ -37,7 +37,7 @@ export const navItems: NavItem[] = [
     href: "/history",
     label: "Execution History",
     shortLabel: "History",
-    icon: Activity,
+    icon: History,
   },
   {
     href: "/infrastructure",

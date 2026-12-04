@@ -8,11 +8,11 @@ import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import type { LimitsResponse, SessionInfo } from "@/lib/api";
 import { displayLimit, formatInteger } from "@/lib/format";
+import { isExpiredAt, remainingSlots } from "@/lib/exact";
 
 export function AgentMandatePanel({
   session,
   limits,
-  label,
   busy,
   onPause,
   onResume,
@@ -20,7 +20,6 @@ export function AgentMandatePanel({
 }: {
   session: SessionInfo | null;
   limits: LimitsResponse | undefined;
-  label: string | null;
   busy: boolean;
   onPause: () => void;
   onResume: () => void;
@@ -31,10 +30,9 @@ export function AgentMandatePanel({
   if (!session) {
     return (
       <div className="px-4 py-6">
-        <h2 className="text-[12.5px] font-semibold text-ink">Authority</h2>
+        <h2 className="text-[12px] font-semibold text-ink">Authority context</h2>
         <p className="mt-2 text-[11.5px] leading-5 text-muted">
-          Start a session to delegate authority to the fixture agent and inspect the resulting
-          mandate.
+          Start a session to delegate authority to the fixture agent and inspect the mandate.
         </p>
       </div>
     );
@@ -48,54 +46,57 @@ export function AgentMandatePanel({
       : limits.paused
         ? { label: "Paused", tone: "warning" as const }
         : { label: "Authorized", tone: "success" as const };
+  const remaining = mandate
+    ? remainingSlots(limits.currentSlot, mandate.expiresAtSlot)
+    : null;
+  const expired = mandate
+    ? isExpiredAt(limits.currentSlot, mandate.expiresAtSlot) || limits.expired
+    : false;
 
   return (
     <div className="px-4 py-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[12.5px] font-semibold text-ink">Agent and mandate</h2>
+        <h2 className="text-[12px] font-semibold text-ink">Authority context</h2>
         <StatusIndicator label={status.label} tone={status.tone} live />
       </div>
 
-      <div className="mt-3 space-y-2">
-        <Field label="Agent">
+      <div className="mt-2 grid gap-1.5">
+        <div>
+          <div className="text-[9.5px] text-faint">Agent</div>
           <CodeValue value={session.agent} truncate label="Copy agent address" />
-        </Field>
-        <Field label="Mandate">
+        </div>
+        <div>
+          <div className="text-[9.5px] text-faint">Mandate</div>
           <CodeValue value={session.mandate} truncate label="Copy mandate address" />
-        </Field>
+        </div>
       </div>
 
-      <dl className="mt-3 divide-y divide-line border-t border-line">
-        <Row label="Session" value={label ?? "—"} mono />
-        <Row label="Market" value={`${session.market.symbol}-PERP`} mono />
+      <dl className="mt-2 divide-y divide-line border-t border-line">
         <Row
-          label="Preset"
-          value={session.preset === "risk_breach" ? "Risk breach" : "Normal"}
-        />
-        <Row
-          label="Orders used"
+          label="Order cap"
           value={
             mandate
               ? `${formatInteger(mandate.ordersUsed)} / ${displayLimit(mandate.maxOrdersTotal)}`
               : "—"
           }
-          mono
         />
-        <Row label="Remaining" value={limits?.remainingOrders ?? "—"} mono />
+        <Row label="Remaining" value={limits?.remainingOrders ?? "—"} />
         <Row
-          label="Max order"
-          value={mandate ? `${formatInteger(mandate.maxBaseLotsPerOrder)} lots` : "—"}
-          mono
-        />
-        <Row
-          label="Expires"
-          value={mandate ? `${formatInteger(mandate.expiresAtSlot)} slot` : "—"}
-          mono
+          label="Lifetime"
+          value={
+            mandate
+              ? expired
+                ? "Expired"
+                : `${formatInteger(remaining!.toString())} slots remaining`
+              : "—"
+          }
+          tone={expired ? "text-danger" : "text-ink"}
         />
         <Row label="Reduce-only" value={mandate?.reduceOnly ? "Enabled" : "Disabled"} />
+        <Row label="Anti-flip" value={mandate?.allowFlip ? "Allowed" : "Blocked"} />
       </dl>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="mt-2 flex flex-wrap gap-1.5">
         {limits?.paused ? (
           <Button size="sm" variant="secondary" onClick={onResume} loading={busy}>
             Resume
@@ -127,30 +128,19 @@ export function AgentMandatePanel({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="text-[10px] text-faint">{label}</div>
-      <div className="mt-0.5">{children}</div>
-    </div>
-  );
-}
-
 function Row({
   label,
   value,
-  mono = false,
+  tone = "text-ink",
 }: {
   label: string;
   value: string;
-  mono?: boolean;
+  tone?: string;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
       <dt className="text-[10.5px] text-muted">{label}</dt>
-      <dd className={mono ? "mono text-right text-[10.5px] text-ink" : "text-[10.5px] text-ink"}>
-        {value}
-      </dd>
+      <dd className={`mono text-right text-[10.5px] ${tone}`}>{value}</dd>
     </div>
   );
 }
