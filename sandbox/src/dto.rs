@@ -361,6 +361,9 @@ pub struct OrderResponse {
     pub post_position: Option<PositionDto>,
     pub fill: Option<FillDto>,
     pub refusal: Option<RefusalDto>,
+    /// Present when the transaction outcome is known but fill details could not
+    /// be parsed from the program logs. The outcome itself stays authoritative.
+    pub warning: Option<String>,
     pub state: StateDto,
     pub logs: Vec<String>,
 }
@@ -445,7 +448,11 @@ pub struct VersionsDto {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthDto {
+    /// Execution readiness: true only when every required artifact exists and
+    /// matches its pinned hash. A degraded process still answers /health with
+    /// `ok = false` and `executionReady = false` for diagnosis.
     pub ok: bool,
+    pub execution_ready: bool,
     pub service: &'static str,
     pub execution: ExecutionDto,
     pub versions: VersionsDto,

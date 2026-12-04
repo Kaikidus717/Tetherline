@@ -271,6 +271,8 @@ export const zVersions = z.object({
 
 export const zHealth = z.object({
   ok: z.boolean(),
+  /** Fail-closed readiness flag (newer sandboxes); absent on older builds. */
+  executionReady: z.boolean().optional(),
   service: z.string(),
   execution: zExecution,
   versions: zVersions,

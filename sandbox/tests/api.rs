@@ -661,3 +661,30 @@ fn non_loopback_binding_is_refused_by_default() {
     assert!(error.contains("refusing non-loopback"));
     assert!(tetherline_sandbox::validate_bind(public, true).is_ok());
 }
+
+
+/// A degraded build (any artifact hash mismatch) must refuse session creation,
+/// and /health must not claim execution readiness. Uses the real artifact set
+/// with one verification flag falsified - no production hash is modified.
+#[tokio::test]
+async fn session_creation_is_rejected_when_provenance_is_invalid() {
+    let mut artifacts = ArtifactSet::resolve().expect("real artifacts required");
+    artifacts.artifacts[0].matches_expected = false;
+    let app = router(Arc::new(SessionManager::new(test_config(), Arc::new(artifacts))));
+
+    let (status, value) = call(
+        &app,
+        Method::POST,
+        "/session",
+        None,
+        Some(json!({ "preset": "default" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{value}");
+    assert_eq!(value["error"]["code"], "provenance_invalid");
+
+    let (hstatus, hvalue) = call(&app, Method::GET, "/health", None, None).await;
+    assert_eq!(hstatus, StatusCode::OK);
+    assert_eq!(hvalue["ok"], false, "/health must not claim readiness");
+    assert_eq!(hvalue["executionReady"], false);
+}

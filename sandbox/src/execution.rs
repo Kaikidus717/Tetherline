@@ -232,28 +232,46 @@ fn parse_ok_log(logs: &[String]) -> Option<OkLog> {
             values.insert(key.to_string(), value.to_string());
         }
     }
-    let get = |key: &str| values.get(key).cloned().unwrap_or_else(|| "0".to_string());
+    // Every field is required. A missing field yields `None` rather than a
+    // fabricated "0": a fill we cannot read is reported as unavailable.
+    let get = |key: &str| values.get(key).cloned();
     Some(OkLog {
-        side: get("side").parse().ok()?,
-        size: get("size"),
-        price: get("price"),
-        base_in: get("base_in"),
-        base_out: get("base_out"),
-        quote_in: get("quote_in"),
-        quote_out: get("quote_out"),
-        pre_collateral: get("pre_collateral"),
-        post_collateral: get("post_collateral"),
-        pre_free: get("pre_free"),
-        post_free: get("post_free"),
-        pre_maint: get("pre_maint"),
-        post_maint: get("post_maint"),
-        liquidatable: get("liquidatable") != "0",
-        drop: get("drop"),
-        risk_reducing: get("risk_reducing") != "0",
-        state_exception: get("state_exception") != "0",
-        orders_used: get("orders_used"),
-        last_slot: get("last_slot"),
+        side: get("side")?.parse().ok()?,
+        size: get("size")?,
+        price: get("price")?,
+        base_in: get("base_in")?,
+        base_out: get("base_out")?,
+        quote_in: get("quote_in")?,
+        quote_out: get("quote_out")?,
+        pre_collateral: get("pre_collateral")?,
+        post_collateral: get("post_collateral")?,
+        pre_free: get("pre_free")?,
+        post_free: get("post_free")?,
+        pre_maint: get("pre_maint")?,
+        post_maint: get("post_maint")?,
+        liquidatable: get("liquidatable")? != "0",
+        drop: get("drop")?,
+        risk_reducing: get("risk_reducing")? != "0",
+        state_exception: get("state_exception")? != "0",
+        orders_used: get("orders_used")?,
+        last_slot: get("last_slot")?,
     })
+}
+
+/// Fill details are diagnostics; the transaction outcome is not. A committed
+/// order whose success log is missing or malformed still reports as committed
+/// with `fill = None` and an explicit warning.
+fn fill_and_warning(logs: &[String], outcome: &str) -> (Option<FillDto>, Option<String>) {
+    match parse_ok_log(logs) {
+        Some(log) => (Some(fill_dto(log)), None),
+        None => (
+            None,
+            Some(format!(
+                "The transaction is {outcome} but the TETHERLINE_OK fill log could not be parsed; \
+                 fill details are unavailable. Do not resubmit: the outcome above is authoritative."
+            )),
+        ),
+    }
 }
 
 fn fill_dto(log: OkLog) -> FillDto {
@@ -345,9 +363,7 @@ pub fn place_order(
 
     match result {
         Ok(meta) => {
-            let fill = parse_ok_log(&meta.logs).map(fill_dto).ok_or_else(|| {
-                ApiError::internal("successful guarded_order did not emit a TETHERLINE_OK log")
-            })?;
+            let (fill, warning) = fill_and_warning(&meta.logs, "committed");
             Ok(OrderResponse {
                 ok: true,
                 session_id: session_id.to_string(),
@@ -360,8 +376,9 @@ pub fn place_order(
                 pre: margin_dto(&before.margin),
                 post: margin_dto(&after.margin),
                 post_position: None,
-                fill: Some(fill),
+                fill,
                 refusal: None,
+                warning,
                 state: state_dto(&before, &after),
                 logs: meta.logs,
             })
@@ -391,11 +408,7 @@ pub fn simulate_order(
 
     match result {
         Ok(preview) => {
-            let fill = parse_ok_log(&preview.meta.logs)
-                .map(fill_dto)
-                .ok_or_else(|| {
-                    ApiError::internal("successful simulation did not emit a TETHERLINE_OK log")
-                })?;
+            let (fill, warning) = fill_and_warning(&preview.meta.logs, "simulated");
             Ok(OrderResponse {
                 ok: true,
                 session_id: session_id.to_string(),
@@ -408,8 +421,9 @@ pub fn simulate_order(
                 pre: margin_dto(&before.margin),
                 post: margin_dto(&preview.margin),
                 post_position: Some(position_dto(&preview.position)),
-                fill: Some(fill),
+                fill,
                 refusal: None,
+                warning,
                 state: state_dto(&before, &after),
                 logs: preview.meta.logs,
             })
@@ -450,6 +464,7 @@ fn rejected_order_response(
         post_position: None,
         fill: None,
         refusal: Some(refusal_from(&error.err, &error.meta.logs)),
+        warning: None,
         state: state_dto(&before, &after),
         logs: error.meta.logs,
     }
@@ -508,5 +523,58 @@ pub fn close_session(h: &mut Harness, session_id: &str) -> Result<CloseResponse,
             error.err,
             error.meta.logs.join("\n")
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VALID_LOG: &str = "Program log: TETHERLINE_OK side=0 size=5 price=100500 \
+base_in=0 base_out=5 quote_in=50267588 quote_out=0 pre_collateral=10000000000000 \
+post_collateral=9999999982412 pre_free=5000000000000 post_free=4999999982412 \
+pre_maint=1000 post_maint=2000 liquidatable=0 drop=17588 risk_reducing=0 \
+state_exception=0 orders_used=1 last_slot=200";
+
+    #[test]
+    fn valid_success_log_yields_fill_and_no_warning() {
+        let (fill, warning) = fill_and_warning(&[VALID_LOG.to_string()], "committed");
+        let fill = fill.expect("valid log must parse");
+        assert_eq!(fill.size, "5");
+        assert_eq!(fill.price, "100500");
+        assert_eq!(fill.drop, "17588");
+        assert!(warning.is_none());
+    }
+
+    #[test]
+    fn missing_success_log_keeps_outcome_and_warns() {
+        let (fill, warning) = fill_and_warning(&[], "committed");
+        assert!(fill.is_none(), "no fill may be fabricated");
+        assert!(warning.is_some(), "unparsed fill must be surfaced");
+    }
+
+    #[test]
+    fn malformed_success_log_keeps_outcome_and_warns() {
+        let truncated = VALID_LOG.replace("price=100500 ", "");
+        let (fill, warning) = fill_and_warning(&[truncated], "committed");
+        assert!(fill.is_none());
+        assert!(warning.is_some());
+    }
+
+    #[test]
+    fn missing_required_field_is_unavailable_not_zero() {
+        let without_drop = VALID_LOG.replace("drop=17588 ", "");
+        let (fill, _) = fill_and_warning(&[without_drop], "committed");
+        assert!(
+            fill.is_none(),
+            "a missing field must yield Unavailable, never a zero default"
+        );
+    }
+
+    #[test]
+    fn simulation_uses_the_same_unparsed_fill_contract() {
+        let (fill, warning) = fill_and_warning(&[], "simulated");
+        assert!(fill.is_none());
+        assert!(warning.is_some());
     }
 }

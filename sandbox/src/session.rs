@@ -121,14 +121,19 @@ pub struct SessionManager {
     sessions: Arc<Mutex<HashMap<String, SessionHandle>>>,
     config: Arc<SessionConfig>,
     artifacts: Arc<ArtifactSet>,
+    /// Fail-closed gate: false when any required artifact is missing or does
+    /// not match its pinned hash. No session may be created while false.
+    provenance_ready: bool,
 }
 
 impl SessionManager {
     pub fn new(config: SessionConfig, artifacts: Arc<ArtifactSet>) -> Self {
+        let provenance_ready = artifacts.all_verified();
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
             config: Arc::new(config),
             artifacts,
+            provenance_ready,
         }
     }
 
@@ -136,11 +141,18 @@ impl SessionManager {
         self.config.max_sessions
     }
 
+    pub fn provenance_ready(&self) -> bool {
+        self.provenance_ready
+    }
+
     pub fn health(&self) -> HealthDto {
         self.sweep();
         let sessions = self.sessions.lock().expect("session map poisoned").len();
         HealthDto {
-            ok: true,
+            // "ok" reflects execution readiness, not merely that the process
+            // answered. A degraded process still serves /health for diagnosis.
+            ok: self.provenance_ready,
+            execution_ready: self.provenance_ready,
             service: "tetherline-sandbox",
             execution: ExecutionDto::read(),
             versions: ArtifactSet::versions(),
@@ -157,6 +169,9 @@ impl SessionManager {
     }
 
     pub async fn create(&self, preset: Preset) -> Result<SessionResponse, ApiError> {
+        if !self.provenance_ready {
+            return Err(ApiError::provenance_invalid());
+        }
         self.sweep();
         let (tx, rx) = std::sync::mpsc::channel();
         let (ready_tx, ready_rx) = oneshot::channel();

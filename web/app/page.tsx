@@ -66,10 +66,20 @@ export default function CommandCenterPage() {
       {health.isError ? (
         <ErrorState
           title="Sandbox unavailable"
-          message="Start the Rust sandbox on 127.0.0.1:8787 and retry. No metrics are inferred while disconnected."
+          message="The sandbox service is unreachable. It may be cold-starting; retry in a moment. No metrics are inferred while disconnected."
           action={
             <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
               Retry
+            </Button>
+          }
+        />
+      ) : health.data?.executionReady === false ? (
+        <ErrorState
+          title="Sandbox provenance invalid"
+          message="A required program artifact is missing or does not match its pinned hash. Session creation is disabled until the sandbox reports verified provenance."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => health.refetch()}>
+              Re-check
             </Button>
           }
         />
@@ -89,7 +99,7 @@ export default function CommandCenterPage() {
             <ConnectPanel
               onStart={() => actions.create.mutate("default")}
               pending={actions.create.isPending}
-              disabled={health.isError}
+              disabled={health.isError || health.data?.executionReady === false}
             />
           </div>
           <div className="space-y-4 xl:col-span-5">

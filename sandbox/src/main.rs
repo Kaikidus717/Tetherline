@@ -36,7 +36,14 @@ async fn run() -> Result<(), tetherline_sandbox::error::ApiError> {
         ))
     })?;
     for mismatch in artifacts.mismatches() {
-        eprintln!("[tetherline-sandbox] WARNING artifact hash mismatch: {mismatch}");
+        eprintln!("[tetherline-sandbox] ERROR artifact hash mismatch: {mismatch}");
+    }
+    if !artifacts.all_verified() {
+        eprintln!(
+            "[tetherline-sandbox] ERROR provenance invalid: the service will answer /health \
+             with ok=false and refuse ALL session creation until every artifact matches its \
+             pinned hash"
+        );
     }
     for artifact in &artifacts.artifacts {
         eprintln!(
@@ -49,7 +56,12 @@ async fn run() -> Result<(), tetherline_sandbox::error::ApiError> {
         tetherline_sandbox::error::ApiError::bad_request(format!("config error: {message}"))
     })?;
     let manager = Arc::new(SessionManager::new(config, Arc::new(artifacts)));
-    manager.probe()?;
+    // Build one VM at startup only when provenance is valid: this proves the
+    // fixture is executable before the first judge session. A degraded process
+    // skips the probe and serves diagnosis-only /health.
+    if manager.provenance_ready() {
+        manager.probe()?;
+    }
 
     let bind = std::env::var("SANDBOX_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8787".to_string())

@@ -67,6 +67,17 @@ impl ApiError {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", message)
     }
 
+    /// Fail-closed provenance gate: required artifacts are missing or do not
+    /// match their pinned hashes, so no session may be created.
+    pub fn provenance_invalid() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "provenance_invalid",
+            "Artifact provenance is not valid (missing file or hash mismatch); \
+             the sandbox refuses to create sessions in this state.",
+        )
+    }
+
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self::new(
             StatusCode::SERVICE_UNAVAILABLE,

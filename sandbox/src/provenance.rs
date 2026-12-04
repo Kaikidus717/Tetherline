@@ -78,16 +78,19 @@ impl ArtifactSet {
             ),
         ];
 
-        let mut artifacts = Vec::with_capacity(entries.len());
-        for (name, program_id, path, expected) in entries {
-            artifacts.push(inspect_artifact(name, program_id, path, expected)?);
-        }
+        let artifacts = verify_entries(&entries)?;
 
         Ok(Self {
             program_paths,
             tetherline_so,
             artifacts,
         })
+    }
+
+    /// True only when every required artifact exists and hash-matches the
+    /// pinned value. Execution gating depends on this, never on warnings.
+    pub fn all_verified(&self) -> bool {
+        artifacts_all_verified(&self.artifacts)
     }
 
     pub fn fixture() -> FixtureInfoDto {
@@ -125,6 +128,24 @@ impl ArtifactSet {
     }
 }
 
+/// Verify a list of (name, program id, path, expected sha256) entries. Any
+/// missing or unreadable file is an error; a readable file with a different
+/// hash is recorded with `matches_expected = false` so health can report it.
+pub fn verify_entries(
+    entries: &[(&str, &str, &Path, &str)],
+) -> Result<Vec<ArtifactInfoDto>, String> {
+    let mut artifacts = Vec::with_capacity(entries.len());
+    for (name, program_id, path, expected) in entries {
+        artifacts.push(inspect_artifact(name, program_id, path, expected)?);
+    }
+    Ok(artifacts)
+}
+
+/// Readiness gate: every required artifact must be present and match.
+pub fn artifacts_all_verified(artifacts: &[ArtifactInfoDto]) -> bool {
+    !artifacts.is_empty() && artifacts.iter().all(|artifact| artifact.matches_expected)
+}
+
 fn inspect_artifact(
     name: &str,
     program_id: &str,
@@ -155,4 +176,135 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
     let mut hasher = Sha256::new();
     hasher.update(&bytes);
     Ok(hex::encode(hasher.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn test_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tetherline-prov-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    fn write_file(dir: &Path, name: &str, content: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        let mut file = fs::File::create(&path).expect("create temp artifact");
+        file.write_all(content).expect("write temp artifact");
+        path
+    }
+
+    fn entries_for<'a>(
+        paths: &'a [PathBuf; 3],
+        tetherline: &'a PathBuf,
+        expected: &'a [String; 4],
+    ) -> Vec<(&'static str, &'static str, &'a Path, &'a str)> {
+        vec![
+            ("Phoenix Eternal", "pid-phoenix", paths[0].as_path(), expected[0].as_str()),
+            ("Ember", "pid-ember", paths[1].as_path(), expected[1].as_str()),
+            ("Hawkeye", "pid-hawkeye", paths[2].as_path(), expected[2].as_str()),
+            ("TETHERLINE", "pid-tetherline", tetherline.as_path(), expected[3].as_str()),
+        ]
+    }
+
+    #[test]
+    fn all_correct_artifacts_verify_and_gate_opens() {
+        let dir = test_dir();
+        let files = [
+            write_file(&dir, "phoenix.so", b"phoenix-bytes"),
+            write_file(&dir, "ember.so", b"ember-bytes"),
+            write_file(&dir, "hawkeye.so", b"hawkeye-bytes"),
+        ];
+        let tetherline = write_file(&dir, "tetherline.so", b"tetherline-bytes");
+        let expected = [
+            sha256_file(&files[0]).unwrap(),
+            sha256_file(&files[1]).unwrap(),
+            sha256_file(&files[2]).unwrap(),
+            sha256_file(&tetherline).unwrap(),
+        ];
+        let entries = entries_for(&files, &tetherline, &expected);
+        let artifacts = verify_entries(&entries).expect("all readable");
+        assert!(artifacts.iter().all(|a| a.matches_expected));
+        assert!(artifacts_all_verified(&artifacts));
+    }
+
+    #[test]
+    fn missing_artifact_any_of_four_fails_verification() {
+        let dir = test_dir();
+        let files = [
+            write_file(&dir, "phoenix2.so", b"p"),
+            write_file(&dir, "ember2.so", b"e"),
+            write_file(&dir, "hawkeye2.so", b"h"),
+        ];
+        let tetherline = write_file(&dir, "tetherline2.so", b"t");
+        let expected = [
+            sha256_file(&files[0]).unwrap(),
+            sha256_file(&files[1]).unwrap(),
+            sha256_file(&files[2]).unwrap(),
+            sha256_file(&tetherline).unwrap(),
+        ];
+        // Remove each required artifact in turn: verification must fail closed.
+        for index in 0..4 {
+            let mut paths = files.clone();
+            let mut tether = tetherline.clone();
+            match index {
+                0 => paths[0] = dir.join("does-not-exist-phoenix.so"),
+                1 => paths[1] = dir.join("does-not-exist-ember.so"),
+                2 => paths[2] = dir.join("does-not-exist-hawkeye.so"),
+                _ => tether = dir.join("does-not-exist-tetherline.so"),
+            }
+            let entries = entries_for(&paths, &tether, &expected);
+            assert!(
+                verify_entries(&entries).is_err(),
+                "case {index}: missing artifact must fail verification"
+            );
+        }
+    }
+
+    #[test]
+    fn incorrect_hash_is_recorded_and_gate_stays_closed() {
+        let dir = test_dir();
+        let files = [
+            write_file(&dir, "phoenix3.so", b"p"),
+            write_file(&dir, "ember3.so", b"e"),
+            write_file(&dir, "hawkeye3.so", b"h"),
+        ];
+        let tetherline = write_file(&dir, "tetherline3.so", b"t");
+        let wrong = "0000000000000000000000000000000000000000000000000000000000000000".to_string();
+        let expected = [
+            sha256_file(&files[0]).unwrap(),
+            sha256_file(&files[1]).unwrap(),
+            sha256_file(&files[2]).unwrap(),
+            wrong,
+        ];
+        let entries = entries_for(&files, &tetherline, &expected);
+        let artifacts = verify_entries(&entries).expect("readable files");
+        assert!(!artifacts[3].matches_expected, "wrong TETHERLINE hash must mismatch");
+        assert!(!artifacts_all_verified(&artifacts), "gate must stay closed");
+    }
+
+    #[test]
+    fn unreadable_artifact_fails_verification() {
+        let dir = test_dir();
+        let target = dir.join("directory-as-artifact.so");
+        fs::create_dir_all(&target).unwrap();
+        let files = [
+            write_file(&dir, "phoenix4.so", b"p"),
+            write_file(&dir, "ember4.so", b"e"),
+            write_file(&dir, "hawkeye4.so", b"h"),
+        ];
+        let expected = [
+            "aa".to_string(),
+            "bb".to_string(),
+            "cc".to_string(),
+            "dd".to_string(),
+        ];
+        let entries = entries_for(&files, &target, &expected);
+        assert!(
+            verify_entries(&entries).is_err(),
+            "unreadable artifact must fail verification"
+        );
+    }
 }

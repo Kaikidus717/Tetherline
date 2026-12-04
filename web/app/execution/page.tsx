@@ -84,14 +84,17 @@ export default function ExecutionPage() {
       !limits.data.paused &&
       !limits.data.expired &&
       !actions.busy &&
-      !health.isError,
+      !health.isError &&
+      health.data?.executionReady !== false,
   );
 
   const disabledReason = !session
     ? "Start a sandbox session to trade."
     : health.isError
-      ? "The sandbox service is unavailable. Start it locally and retry."
-      : !limits.data
+      ? "The sandbox service is unavailable. Retry shortly."
+      : health.data?.executionReady === false
+        ? "The sandbox reports invalid artifact provenance; execution is disabled."
+        : !limits.data
         ? "Reading mandate state from the sandbox…"
         : limits.data.expired
           ? "The mandate is expired. Start a new session."

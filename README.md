@@ -118,7 +118,9 @@ MCP agent ──► same proxy URL via the sandbox adapter (TETHERLINE_SANDBOX_U
 The Vercel route handler forwards exactly the allowlisted sandbox routes plus the
 `x-session-id` capability header; the sandbox origin is never called by the browser directly.
 Render ships the four pinned `.so` artifacts inside the image and reports per-artifact integrity
-on `/health`.
+on `/health`. Provenance is **fail-closed**: if any artifact is missing or mismatched, `/health`
+reports `executionReady: false` and the sandbox refuses session creation (503) until every hash
+verifies.
 
 Free-tier realities: cold starts after idle (~50 s), sessions live in memory (a restart clears
 them), one instance. The sandbox has no auth of its own — the Vercel proxy is the intended path.

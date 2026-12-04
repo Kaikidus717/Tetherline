@@ -7,7 +7,8 @@ import type { SandboxMcpConfig, SandboxPreset } from "./config.js";
 
 export interface SandboxState {
   sessionId?: string;
-  preset: SandboxPreset;
+  /** Preset is only known for sessions this adapter created; attach sets unknown. */
+  preset: SandboxPreset | null;
 }
 
 class ToolError extends Error {
@@ -159,19 +160,24 @@ export function registerSandboxTools(
     {
       title: "Attach to an existing session",
       description:
-        "Attach the adapter to a sandbox session created elsewhere, e.g. one started in the TETHERLINE terminal. Copy the session id from the terminal's status menu. The session becomes the active session after a successful /limits read.",
+        "Attach the adapter to a sandbox session created elsewhere, e.g. one started in the TETHERLINE terminal. Copy the session id from the terminal's status menu. The session becomes the active session after a successful /limits read. The preset is not exposed by the sandbox API, so it is recorded as unknown unless supplied here.",
       inputSchema: {
         sessionId: z.string().min(1).describe("Session id to attach to."),
+        preset: z
+          .enum(["default", "risk_breach"])
+          .optional()
+          .describe("Optional preset label for display; the sandbox API does not return it."),
       },
       annotations: { readOnlyHint: false },
     },
-    ({ sessionId }) =>
+    ({ sessionId, preset }) =>
       run("attach_session", state, async () => {
         const limits = await client.request<Record<string, unknown>>("GET", "/limits", {
           sessionId,
         });
         state.sessionId = sessionId;
-        return { ok: true, sessionId, limits };
+        state.preset = preset ?? null;
+        return { ok: true, sessionId, preset: state.preset, limits };
       }),
   );
 
@@ -372,8 +378,12 @@ export function registerSandboxTools(
         const response = await client.request<Record<string, unknown>>("POST", "/close", {
           sessionId: id,
         });
-        state.sessionId = undefined;
-        return { ok: true, closedSessionId: id, response };
+        // Only clear active state when the closed session IS the active one.
+        if (state.sessionId === id) {
+          state.sessionId = undefined;
+          state.preset = null;
+        }
+        return { ok: true, closedSessionId: id, activeSessionId: state.sessionId ?? null, response };
       }),
   );
 
@@ -393,8 +403,18 @@ export function registerSandboxTools(
           session: { sessionId: string };
           [key: string]: unknown;
         }>("POST", "/reset", { sessionId: id });
-        state.sessionId = response.session.sessionId;
-        return { ok: true, sessionId: state.sessionId, response };
+        const resetSessionId = response.session.sessionId;
+        // Preserve active-session identity: only follow the reset when the
+        // active session was the one reset.
+        if (state.sessionId === id) {
+          state.sessionId = resetSessionId;
+        }
+        return {
+          ok: true,
+          resetSessionId,
+          activeSessionId: state.sessionId ?? null,
+          response,
+        };
       }),
   );
 }

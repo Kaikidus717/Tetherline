@@ -1,0 +1,50 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Format check (sandbox crate)
+        run: cargo fmt -p tetherline-sandbox -- --check
+      - name: Sandbox unit tests (provenance, outcome reporting, session)
+        run: cargo test -p tetherline-sandbox --lib
+      - name: Sandbox API tests against real SBFs (committed, hash-pinned artifacts)
+        env:
+          TETHERLINE_PROGRAM_SO: ${{ github.workspace }}/sandbox/artifacts/tetherline_program.so
+          RISE_SDK_LOCALNET_ETERNAL_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_eternal-mainnet.so
+          RISE_SDK_LOCALNET_EMBER_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_ember_program-mainnet.so
+          RISE_SDK_LOCALNET_HAWKEYE_SO: ${{ github.workspace }}/sandbox/artifacts/phoenix_hawkeye-mainnet.so
+        run: cargo test -p tetherline-sandbox --test api -- --test-threads=1
+      # The 14-test `tetherline-litesvm` backend matrix additionally requires the
+      # Solana SBF toolchain (cargo-build-sbf) to rebuild tetherline_program.so.
+      # It is documented as a required local step in the README rather than being
+      # silently skipped here.
+
+  typescript-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Web typecheck
+        run: pnpm --dir web typecheck
+      - name: Web unit tests
+        run: pnpm --dir web test
+      - name: Web production build
+        run: pnpm --dir web build
+      - name: MCP sandbox adapter typecheck + build
+        run: pnpm --dir mcp typecheck:sandbox && pnpm --dir mcp build:sandbox
