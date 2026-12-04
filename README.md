@@ -17,7 +17,7 @@ execution time — on-chain, not in a pre-flight script.
 
 | | |
 |---|---|
-| **Live demo** | Terminal: [tetherline-kaikidus717s-projects.vercel.app](https://tetherline-kaikidus717s-projects.vercel.app) · Sandbox: [tetherline-sandbox.onrender.com/health](https://tetherline-sandbox.onrender.com/health) (free tier — first load may cold-start ~50s) |
+| **Live demo** | Terminal: [tetherline.vercel.app](https://tetherline.vercel.app) · Sandbox: [tetherline-sandbox.onrender.com/health](https://tetherline-sandbox.onrender.com/health) (free tier — first load may cold-start ~50s) |
 | **Program** | Deployed on Solana **devnet** — [`D9CdXr5gH67ZQtWUnQcvGnk5rY9adyNRRsjpSECFUbDf`](https://solscan.io/account/D9CdXr5gH67ZQtWUnQcvGnk5rY9adyNRRsjpSECFUbDf?cluster=devnet); SBPF v3 rebuild hash-matches the deployed bytes |
 | **Mainnet** | Not deployed. Phoenix is unavailable in the U.S.; any mainnet deployment must run outside it |
 | **Tests** | 14/14 real-venue LiteSVM · 13/13 sandbox API · 19/19 web Vitest · 30/30 SDK+MCP |
