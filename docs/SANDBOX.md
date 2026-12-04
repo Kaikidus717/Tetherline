@@ -352,6 +352,11 @@ skipped. The older audit below is retained as historical evidence.
   rollback proof, cross-session reset/close isolation.
 - Playwright (`web/e2e`): **2/2 passed** — desktop judge flow (readiness gate, simulate, commit,
   atomic rollback, history, infrastructure) and the 390/768 px shell with no horizontal overflow.
+- GitHub Actions (`ci`, run
+  [47397739957](https://github.com/Kaikidus717/Tetherline/actions/runs/47397739957), SHA
+  `0923146`): **completed success** — the `rust`, `typescript` and `integration` jobs all passed,
+  including the 14-test backend matrix, live auth checks, MCP smoke/attach E2E and Playwright
+  against a live sandbox. A documentation-only commit after this run does not change test code.
 
 
 ## Validation (2026-12-03 security/test audit, historical)

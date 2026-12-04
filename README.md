@@ -109,6 +109,12 @@ ticks · 100 orders · no cooldown.
 | **Hosted MCP adapter smoke (through the deployed stack)** | **17/17** |
 | Frontend-session → independent MCP attach E2E | **26/26** |
 | Web Vitest (readiness, proxy auth, operation ids) + Playwright E2E | **39/39**, **2/2** |
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every push to this branch and `main`:
+formatting, pinned artifact hashes, sandbox unit/API suites, the 14-test real-venue matrix, web
+typecheck/tests/build, SDK + MCP builds/tests, live bearer-auth checks, MCP smoke and
+frontend-session attach E2E, and Playwright against a live sandbox. The pipeline completed green
+for SHA `0923146` ([run 47397739957](https://github.com/Kaikidus717/Tetherline/actions/runs/47397739957)).
 | SDK + RPC MCP TypeScript tests | **30/30** |
 | Devnet deployment | verifiable SBPF v3 build, byte-for-byte hash match |
 
