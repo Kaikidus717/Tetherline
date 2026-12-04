@@ -3,11 +3,11 @@ import type { ExecutionOutcome } from "@/lib/api";
 
 const outcomeConfig: Record<
   ExecutionOutcome | "failed",
-  { label: string; variant: "accent" | "danger" | "warning" | "muted" | "blue" }
+  { label: string; variant: "accent" | "success" | "danger" | "warning" | "muted" }
 > = {
   read: { label: "Read", variant: "muted" },
   simulated: { label: "Simulated", variant: "warning" },
-  executed: { label: "Executed", variant: "accent" },
+  executed: { label: "Executed", variant: "success" },
   rejected: { label: "Rejected", variant: "danger" },
   failed: { label: "Failed", variant: "danger" },
 };

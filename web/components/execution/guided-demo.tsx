@@ -1,3 +1,5 @@
+import { Check } from "lucide-react";
+
 import type { ExecutionEvidence } from "@/hooks/use-execution";
 import type { Preset, SessionInfo } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -7,32 +9,30 @@ export function GuidedDemo({
   preset,
   simulation,
   execution,
-  showHeader = true,
 }: {
   session: SessionInfo | null;
   preset: Preset | null;
   simulation: ExecutionEvidence | null;
   execution: ExecutionEvidence | null;
-  showHeader?: boolean;
 }) {
   const normalCommitted =
     preset === "default" && execution?.mode === "place" && execution.response.accepted;
   const riskRejected =
     preset === "risk_breach" && execution?.mode === "place" && !execution.response.accepted;
   const steps = [
-    { label: "Start session", done: Boolean(session), active: !session },
+    { label: "Start", done: Boolean(session), active: !session },
     {
-      label: "Simulate order",
+      label: "Simulate",
       done: Boolean(simulation),
       active: Boolean(session) && !simulation && !normalCommitted,
     },
     {
-      label: "Commit fill",
+      label: "Commit",
       done: Boolean(normalCommitted),
       active: Boolean(simulation) && !normalCommitted && preset === "default",
     },
     {
-      label: "Switch risk",
+      label: "Switch",
       done: preset === "risk_breach",
       active: Boolean(normalCommitted) && preset !== "risk_breach",
     },
@@ -45,39 +45,44 @@ export function GuidedDemo({
   const current = steps.findIndex((step) => step.active);
 
   return (
-    <section aria-label="Guided demonstration" className="border border-line bg-surface">
-      {showHeader ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-          <h2 className="text-[11.5px] font-semibold text-ink">Guided demonstration</h2>
-          <span className="text-[10px] text-faint">
-            Real API calls only · no local result is simulated
-          </span>
-        </div>
-      ) : null}
-      <ol className="grid sm:grid-cols-5 sm:divide-x sm:divide-line">
+    <nav
+      aria-label="Execution progress"
+      className="rounded-card border border-line bg-surface px-4 py-3"
+    >
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
         {steps.map((step, index) => (
-          <li
-            key={step.label}
-            className={cn(
-              "flex items-baseline gap-2 border-b border-line px-3 py-2 last:border-0 sm:flex-col sm:items-start sm:gap-0.5 sm:border-b-0",
-              step.done && "bg-elevated/25",
-            )}
-          >
+          <li key={step.label} className="flex items-center gap-2">
             <span
               className={cn(
-                "mono text-[9px]",
-                step.done ? "text-accent" : index === current ? "text-warning" : "text-faint",
+                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium",
+                step.done
+                  ? "border-success bg-success/15 text-success"
+                  : index === current
+                    ? "border-warning text-warning"
+                    : "border-line text-faint",
+              )}
+              aria-hidden="true"
+            >
+              {step.done ? <Check className="h-3 w-3" /> : index + 1}
+            </span>
+            <span
+              className={cn(
+                "whitespace-nowrap text-[13px]",
+                step.done
+                  ? "text-ink"
+                  : index === current
+                    ? "font-medium text-ink"
+                    : "text-muted",
               )}
             >
-              0{index + 1}
+              {step.label}
             </span>
-            <span className="text-[10.5px] text-ink">{step.label}</span>
-            <span className="ml-auto text-[9px] text-faint sm:ml-0">
-              {step.done ? "complete" : index === current ? "current" : "pending"}
-            </span>
+            {index < steps.length - 1 ? (
+              <span className="mx-1 h-px w-4 bg-line sm:w-6" aria-hidden="true" />
+            ) : null}
           </li>
         ))}
       </ol>
-    </section>
+    </nav>
   );
 }

@@ -14,22 +14,19 @@ export function TerminalEmpty({
   disabled: boolean;
   onStart: (preset: Preset) => void;
 }) {
-  const label = preset === "risk_breach" ? "risk breach" : "normal execution";
-
   return (
     <section className="panel" aria-labelledby="terminal-empty-heading">
       <div className="panel-header">
         <h2 id="terminal-empty-heading" className="panel-title">
-          Session control
+          Start a session
         </h2>
-        <span className="text-[10px] text-warning">Local simulation</span>
+        <span className="text-[12px] font-medium text-warning">Local simulation</span>
       </div>
-      <div className="px-4 py-8">
-        <p className="text-[14px] font-medium text-ink">No active sandbox session</p>
-        <p className="mt-2 max-w-[64ch] text-[12.5px] leading-5 text-muted">
-          Start a local LiteSVM session with the real Phoenix, Hawkeye and TETHERLINE binaries.
-          The selected scenario is fixed at creation: changing it closes this session and
-          creates a new fixture. No result is mocked locally.
+      <div className="px-6 py-8">
+        <p className="text-[14px] font-semibold text-ink">No active session</p>
+        <p className="mt-2 max-w-[64ch] text-[14px] leading-6 text-muted">
+          The selected scenario is fixed at creation: changing it closes this session and creates
+          a new one. No result is mocked locally.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -40,7 +37,7 @@ export function TerminalEmpty({
             loading={pending}
             disabled={disabled}
           >
-            Start {label} session
+            Start simulation
           </Button>
           <Button
             variant="secondary"
@@ -48,7 +45,7 @@ export function TerminalEmpty({
             onClick={() => onStart(preset === "default" ? "risk_breach" : "default")}
             disabled={pending || disabled}
           >
-            Start {preset === "default" ? "risk breach" : "normal execution"} session
+            Use {preset === "default" ? "risk breach" : "normal"} preset
           </Button>
         </div>
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { Activity } from "lucide-react";
+import { useState } from "react";
 
+import { ProofGrid, proofTilesFromState } from "@/components/charts/proof-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { OutcomeBadge } from "@/components/shared/outcome-badge";
@@ -15,27 +17,14 @@ import { ExecutionTimeline } from "./execution-timeline";
 import { RevertReasonPanel } from "./revert-reason";
 import { RollbackVerification } from "./rollback-verification";
 
-function stateIsUnchanged(state: {
-  traderBytesUnchanged: boolean;
-  mandateBytesUnchanged: boolean;
-  positionUnchanged: boolean;
-  marginUnchanged: boolean;
-  mandateCountersUnchanged: boolean;
-  ordersUsedBefore: string;
-  ordersUsedAfter: string;
-  lastOrderSlotBefore: string;
-  lastOrderSlotAfter: string;
-}): boolean {
-  return (
-    state.traderBytesUnchanged &&
-    state.mandateBytesUnchanged &&
-    state.positionUnchanged &&
-    state.marginUnchanged &&
-    state.mandateCountersUnchanged &&
-    state.ordersUsedBefore === state.ordersUsedAfter &&
-    state.lastOrderSlotBefore === state.lastOrderSlotAfter
-  );
-}
+type TabKey = "receipt" | "refusal" | "timeline" | "logs";
+
+const tabs: Array<{ key: TabKey; label: string }> = [
+  { key: "receipt", label: "Receipt" },
+  { key: "refusal", label: "Refusal" },
+  { key: "timeline", label: "Timeline" },
+  { key: "logs", label: "Logs" },
+];
 
 export function ExecutionEvidencePanel({
   session,
@@ -50,6 +39,7 @@ export function ExecutionEvidencePanel({
   lastError: ApiError | null;
   position: PositionResponse | undefined;
 }) {
+  const [tab, setTab] = useState<TabKey>("receipt");
   const result = execution ?? simulation;
 
   if (!result) {
@@ -57,7 +47,7 @@ export function ExecutionEvidencePanel({
       <section className="panel" aria-labelledby="evidence-heading">
         <div className="panel-header">
           <h2 id="evidence-heading" className="panel-title">
-            Execution evidence
+            Evidence
           </h2>
         </div>
         {lastError ? (
@@ -67,8 +57,8 @@ export function ExecutionEvidencePanel({
         ) : (
           <EmptyState
             icon={Activity}
-            title="No execution evidence yet"
-            description="Simulate or execute an order to see the actual PRE/POST margin, refusal payload and rollback proof."
+            title="No evidence yet"
+            description="Simulate or execute an order to see the receipt, refusal payload, timeline and logs."
           />
         )}
       </section>
@@ -77,90 +67,86 @@ export function ExecutionEvidencePanel({
 
   const { response, mode } = result;
   const isSimulation = mode === "simulate";
-  const accepted = response.accepted;
-  const unchanged = stateIsUnchanged(response.state);
-  const title = isSimulation
-    ? accepted
-      ? "Simulation complete — not committed"
-      : unchanged
-        ? "Simulation rejected — no state changed"
-        : "Simulation changed state"
-    : accepted
-      ? "Execution committed"
-      : unchanged
-        ? "Execution rejected — atomic rollback verified"
-        : "Execution rejected — rollback incomplete";
 
   return (
     <section className="panel" aria-labelledby="evidence-heading">
       <div className="panel-header">
-        <h2 id="evidence-heading" className="panel-title">
-          Execution evidence
-        </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <h2 id="evidence-heading" className="panel-title">
+            Evidence
+          </h2>
           <OutcomeBadge outcome={response.execution.outcome} />
-          <span className="marker text-faint">Local LiteSVM</span>
+        </div>
+        <span className="text-[12px] text-faint">
+          {isSimulation ? "Simulated" : "Executed"} in the local sandbox
+        </span>
+      </div>
+
+      <div className="p-4">
+        <h3 className="text-[12px] font-medium text-muted">Rollback proof</h3>
+        <div className="mt-2">
+          <ProofGrid tiles={proofTilesFromState(response.state)} />
         </div>
       </div>
 
-      <div className="space-y-4 p-4">
-        <div
-          className={cn(
-            "flex flex-wrap items-start justify-between gap-3 border border-l-2 p-3",
-            isSimulation
-              ? "border-warning/30 border-l-warning bg-warning/[0.04]"
-              : accepted || unchanged
-                ? "border-accent/30 border-l-accent bg-accent/[0.04]"
-                : "border-danger/30 border-l-danger bg-danger/[0.04]",
-          )}
-        >
-          <div>
-            <div className="text-[14px] font-semibold text-ink">{title}</div>
-            <div className="mt-1 text-[11px] leading-5 text-muted">
-              {isSimulation
-                ? "This was a read-only preview. No session state was committed."
-                : accepted
-                  ? "The local LiteSVM committed this transaction. No live Phoenix order was sent."
-                  : "The sandbox returned a business rejection. The state proof below comes from actual before/after reads."}
-            </div>
-          </div>
-          <span
+      <div
+        role="tablist"
+        aria-label="Evidence views"
+        className="flex gap-1 overflow-x-auto border-b border-line px-4"
+      >
+        {tabs.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.key}
+            onClick={() => setTab(item.key)}
             className={cn(
-              "mono text-[9.5px] uppercase tracking-[0.08em]",
-              isSimulation
-                ? "text-warning"
-                : accepted || unchanged
-                  ? "text-accent"
-                  : "text-danger",
+              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              tab === item.key
+                ? "border-accent font-medium text-ink"
+                : "border-transparent text-muted hover:text-ink",
             )}
           >
-            {isSimulation ? "simulated" : accepted ? "executed" : "rejected"}
-          </span>
-        </div>
+            {item.label}
+          </button>
+        ))}
+      </div>
 
-        <EvidenceReceipt evidence={result} session={session} position={position} />
+      <div role="tabpanel" className="space-y-4 p-4">
+        {tab === "receipt" ? (
+          <>
+            <EvidenceReceipt evidence={result} session={session} position={position} />
+            {isSimulation ? (
+              <RollbackVerification state={response.state} mode="simulation" />
+            ) : response.accepted ? (
+              <CommittedTransition state={response.state} position={position} />
+            ) : (
+              <RollbackVerification state={response.state} mode="place" />
+            )}
+          </>
+        ) : null}
 
-        {isSimulation ? (
-          <RollbackVerification state={response.state} mode="simulation" />
-        ) : accepted ? (
-          <CommittedTransition state={response.state} position={position} />
-        ) : (
-          <RollbackVerification state={response.state} mode="place" />
-        )}
+        {tab === "refusal" ? (
+          response.refusal ? (
+            <RevertReasonPanel response={response} />
+          ) : (
+            <p className="text-[14px] text-muted">
+              No refusal recorded. The sandbox accepted this request.
+            </p>
+          )
+        ) : null}
 
-        <ExecutionTimeline evidence={result} />
+        {tab === "timeline" ? <ExecutionTimeline evidence={result} /> : null}
 
-        {response.refusal ? <RevertReasonPanel response={response} /> : null}
-
-        {!response.refusal ? (
-          <details className="border border-line bg-raised/40">
-            <summary className="cursor-pointer px-4 py-2 text-[10px] text-muted hover:text-ink">
-              Raw program logs · {response.logs.length} lines
-            </summary>
-            <pre className="mono max-h-72 overflow-auto border-t border-line p-3 text-[10px] leading-4 text-muted">
+        {tab === "logs" ? (
+          response.logs.length > 0 ? (
+            <pre className="mono max-h-72 overflow-auto rounded-md border border-line bg-raised/50 p-3 text-[12px] leading-5 text-muted">
               {response.logs.join("\n")}
             </pre>
-          </details>
+          ) : (
+            <p className="text-[14px] text-muted">No program logs returned.</p>
+          )
         ) : null}
       </div>
     </section>

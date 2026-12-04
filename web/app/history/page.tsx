@@ -67,8 +67,8 @@ function HistoryContent() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Execution History"
-        subtitle="An audit surface for simulated, committed and rejected operations in this browser session. Every row is an actual sandbox response; there is no server-persisted history endpoint."
+        title="History"
+        subtitle="Simulations, executions and refusals from this session."
         actions={
           <Button asChild variant="secondary">
             <Link href="/execution">Open Execution Terminal</Link>

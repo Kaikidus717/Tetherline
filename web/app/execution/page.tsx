@@ -104,8 +104,8 @@ export default function ExecutionPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Execution Terminal"
-        subtitle="Simulate, commit and inspect the exact boundary between an agent request and Phoenix account state. The PRE/POST comparison and rollback proof are built from actual sandbox responses."
+        title="Execute"
+        subtitle="Test an order, then commit it or watch it roll back."
         actions={
           session ? (
             <Button
@@ -114,7 +114,7 @@ export default function ExecutionPage() {
               loading={actions.reset.isPending}
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Reset fixture
+              Reset simulation
             </Button>
           ) : undefined
         }
@@ -141,9 +141,9 @@ export default function ExecutionPage() {
 
       <div className="border border-line bg-surface md:hidden">
         <details>
-          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-[11.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
-            Guided demonstration
-            <span className="text-[10px] font-normal text-faint">Real API calls only</span>
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-4 py-2 text-[12px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+            Demonstration steps
+            <span className="text-[12px] font-normal text-faint">Real API calls only</span>
           </summary>
           <div className="border-t border-line">
             <GuidedDemo
@@ -151,7 +151,6 @@ export default function ExecutionPage() {
               preset={sessionPreset}
               simulation={execution.simulation}
               execution={execution.execution}
-              showHeader={false}
             />
           </div>
         </details>
@@ -173,41 +172,45 @@ export default function ExecutionPage() {
           onStart={(preset) => actions.create.mutate(preset)}
         />
       ) : (
-        <>
-          <TerminalWorkspace
-            session={session}
-            limits={limits.data}
-            preset={sessionPreset ?? "default"}
-            form={form}
-            simulation={execution.simulation}
-            execution={execution.execution}
-            simulating={execution.simulate.isPending}
-            placing={execution.place.isPending}
-            canTrade={canTrade}
-            disabledReason={disabledReason}
-            busy={actions.busy}
-            onPause={() => actions.pause.mutate()}
-            onResume={() => actions.resume.mutate()}
-            onClose={() => actions.close.mutate()}
-            onSimulate={(values) => execution.simulate.mutate(toOrderRequest(values))}
-            onExecute={(values) => execution.place.mutate(toOrderRequest(values))}
-          />
+        <div className="grid items-start gap-4 xl:grid-cols-12">
+          <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-4">
+            <TerminalWorkspace
+              session={session}
+              limits={limits.data}
+              preset={sessionPreset ?? "default"}
+              form={form}
+              simulation={execution.simulation}
+              execution={execution.execution}
+              simulating={execution.simulate.isPending}
+              placing={execution.place.isPending}
+              canTrade={canTrade}
+              disabledReason={disabledReason}
+              busy={actions.busy}
+              onPause={() => actions.pause.mutate()}
+              onResume={() => actions.resume.mutate()}
+              onClose={() => actions.close.mutate()}
+              onSimulate={(values) => execution.simulate.mutate(toOrderRequest(values))}
+              onExecute={(values) => execution.place.mutate(toOrderRequest(values))}
+            />
+          </div>
 
-          <ExecutionBoundary
-            session={session}
-            simulation={execution.simulation}
-            execution={execution.execution}
-            position={position.data}
-          />
+          <div className="min-w-0 space-y-4 xl:col-span-8">
+            <ExecutionBoundary
+              session={session}
+              simulation={execution.simulation}
+              execution={execution.execution}
+              position={position.data}
+            />
 
-          <ExecutionEvidencePanel
-            session={session}
-            simulation={execution.simulation}
-            execution={execution.execution}
-            lastError={execution.lastError}
-            position={position.data}
-          />
-        </>
+            <ExecutionEvidencePanel
+              session={session}
+              simulation={execution.simulation}
+              execution={execution.execution}
+              lastError={execution.lastError}
+              position={position.data}
+            />
+          </div>
+        </div>
       )}
 
       <ConfirmDialog
@@ -227,9 +230,9 @@ export default function ExecutionPage() {
       <ConfirmDialog
         open={resetOpen}
         onOpenChange={setResetOpen}
-        title="Reset sandbox fixture?"
-        description="This calls the real reset endpoint and rebuilds the LiteSVM fixture. It is not a real account operation. Place/simulate budgets are not restored, and reset has its own per-session cap."
-        confirmLabel="Reset fixture"
+        title="Reset simulation?"
+        description="This calls the real reset endpoint and rebuilds the local fixture. It is not a live account operation. Place and simulate budgets are not restored, and reset has its own per-session cap."
+        confirmLabel="Reset simulation"
         pending={actions.reset.isPending}
         onConfirm={() => {
           actions.reset.mutate();

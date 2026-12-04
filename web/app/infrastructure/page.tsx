@@ -17,8 +17,8 @@ export default function InfrastructurePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Infrastructure"
-        subtitle="Sandbox health, artifact provenance, program identifiers and the exact execution environment. Hashes prove local file integrity; they are not a deployment or audit claim."
+        title="System"
+        subtitle="Service health, program versions and file integrity."
         actions={
           <Button variant="secondary" onClick={() => health.refetch()} loading={health.isFetching}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />

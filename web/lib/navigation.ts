@@ -17,32 +17,32 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   {
     href: "/",
-    label: "Command Center",
+    label: "Overview",
     shortLabel: "Overview",
     icon: LayoutDashboard,
   },
   {
     href: "/execution",
-    label: "Execution Terminal",
-    shortLabel: "Execution",
+    label: "Execute",
+    shortLabel: "Execute",
     icon: Terminal,
   },
   {
     href: "/risk",
-    label: "Risk & Mandates",
-    shortLabel: "Risk",
+    label: "Limits",
+    shortLabel: "Limits",
     icon: ShieldCheck,
   },
   {
     href: "/history",
-    label: "Execution History",
+    label: "History",
     shortLabel: "History",
     icon: History,
   },
   {
     href: "/infrastructure",
-    label: "Infrastructure",
-    shortLabel: "Infrastructure",
+    label: "System",
+    shortLabel: "System",
     icon: Server,
   },
 ];

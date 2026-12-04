@@ -6,16 +6,16 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px] border text-[12px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md border text-[14px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
         primary:
-          "border-accent bg-accent text-[#06120f] hover:border-[#45e7c2] hover:bg-[#45e7c2] active:bg-accent-dim",
+          "border-accent bg-accent text-[#0f1720] hover:border-accent/85 hover:bg-accent/85 active:bg-accent-dim",
         secondary:
-          "border-line-strong bg-elevated/70 text-ink hover:border-line-strong hover:bg-elevated",
+          "border-control/70 bg-elevated/60 text-ink hover:border-control hover:bg-elevated",
         outline:
-          "border-line bg-transparent text-ink hover:border-line-strong hover:bg-elevated/60",
+          "border-line-strong bg-transparent text-ink hover:border-control hover:bg-elevated/60",
         ghost:
           "border-transparent bg-transparent text-muted hover:bg-elevated/70 hover:text-ink",
         danger:
@@ -23,10 +23,10 @@ const buttonVariants = cva(
         link: "border-transparent bg-transparent p-0 text-accent underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-11 px-4 sm:h-9 sm:px-3.5",
-        sm: "h-11 px-3 text-[12px] sm:h-8 sm:px-2.5 sm:text-[11px]",
-        lg: "h-11 px-5 text-[13px]",
-        icon: "h-11 w-11 p-0 sm:h-9 sm:w-9",
+        default: "h-11 px-4 sm:h-10",
+        sm: "h-10 px-3 text-[13px] sm:h-9",
+        lg: "h-11 px-5 text-[14px]",
+        icon: "h-11 w-11 p-0 sm:h-10 sm:w-10",
       },
     },
     defaultVariants: {

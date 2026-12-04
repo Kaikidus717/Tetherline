@@ -18,6 +18,7 @@ const config: Config = {
         elevated: "rgb(var(--elevated-rgb) / <alpha-value>)",
         accent: "rgb(var(--accent-rgb) / <alpha-value>)",
         "accent-dim": "rgb(var(--accent-dim-rgb) / <alpha-value>)",
+        success: "rgb(var(--success-rgb) / <alpha-value>)",
         solana: "rgb(var(--solana-rgb) / <alpha-value>)",
         deepblue: "rgb(var(--deep-blue-rgb) / <alpha-value>)",
         "blue-bright": "rgb(var(--blue-bright-rgb) / <alpha-value>)",
@@ -29,13 +30,14 @@ const config: Config = {
         line: "var(--border)",
         "line-strong": "var(--border-strong)",
         "line-accent": "var(--border-accent)",
+        control: "var(--border-control)",
       },
       fontFamily: {
         sans: ["var(--font-instrument)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-plex-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       borderRadius: {
-        card: "2px",
+        card: "10px",
       },
       spacing: {
         18: "4.5rem",

@@ -5,9 +5,8 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import { ConnectPanel } from "@/components/command/connect-panel";
-import { OperationsHeader } from "@/components/command/operations-header";
-import { ReadinessPanel } from "@/components/command/readiness-panel";
 import { SessionOverview } from "@/components/command/session-overview";
+import { EnforcementDiagram } from "@/components/charts/enforcement-diagram";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -27,8 +26,8 @@ export default function CommandCenterPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Command Center"
-        subtitle="Agent authority, account risk and execution evidence from the local LiteSVM sandbox. Every value is read from the sandbox API; unavailable data is labeled, never inferred."
+        title="Overview"
+        subtitle="Your agent's limits, margin and latest orders."
         actions={
           session ? (
             <>
@@ -77,16 +76,13 @@ export default function CommandCenterPage() {
       ) : null}
 
       {session ? (
-        <>
-          <OperationsHeader session={session} label={label} limits={limits.data} />
-          <SessionOverview
-            session={session}
-            label={label}
-            limits={limits.data}
-            margin={margin.data}
-            position={position.data}
-          />
-        </>
+        <SessionOverview
+          session={session}
+          label={label}
+          limits={limits.data}
+          margin={margin.data}
+          position={position.data}
+        />
       ) : (
         <div className="grid items-stretch gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
@@ -96,8 +92,8 @@ export default function CommandCenterPage() {
               disabled={health.isError}
             />
           </div>
-          <div className="xl:col-span-5">
-            <ReadinessPanel health={health.data} loading={health.isLoading} />
+          <div className="space-y-4 xl:col-span-5">
+            <EnforcementDiagram />
           </div>
         </div>
       )}

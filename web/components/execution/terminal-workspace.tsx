@@ -46,8 +46,8 @@ export function TerminalWorkspace({
   onExecute: (values: OrderFormValues) => void;
 }) {
   return (
-    <div className="panel grid overflow-hidden xl:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] xl:divide-x xl:divide-line">
-      <div className="min-w-0">
+    <div className="space-y-4">
+      <section className="panel" aria-label="Order ticket">
         <OrderTicket
           form={form}
           session={session}
@@ -60,9 +60,9 @@ export function TerminalWorkspace({
           onSimulate={onSimulate}
           onExecute={onExecute}
         />
-      </div>
+      </section>
 
-      <div className="min-w-0 divide-y divide-line border-t border-line xl:border-t-0">
+      <section className="panel" aria-label="Agent and mandate">
         <AgentMandatePanel
           session={session}
           limits={limits}
@@ -71,13 +71,16 @@ export function TerminalWorkspace({
           onResume={onResume}
           onClose={onClose}
         />
+      </section>
+
+      <section className="panel" aria-label="Risk checks">
         <RiskAssessmentPanel
           session={session}
           limits={limits}
           simulation={simulation}
           execution={execution}
         />
-      </div>
+      </section>
     </div>
   );
 }

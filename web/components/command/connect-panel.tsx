@@ -2,25 +2,6 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
-const facts = [
-  {
-    label: "Ledger",
-    value: "One local LiteSVM VM per session; no RPC, keys or funds.",
-  },
-  {
-    label: "Artifacts",
-    value: "Phoenix Eternal, Ember, Hawkeye and TETHERLINE loaded from local cache.",
-  },
-  {
-    label: "Authority",
-    value: "The owner delegates a guard PDA; the mandate caps size, price and risk.",
-  },
-  {
-    label: "Scenarios",
-    value: "Normal and risk-breach presets are fixed when the session is created.",
-  },
-];
-
 export function ConnectPanel({
   onStart,
   pending,
@@ -34,47 +15,27 @@ export function ConnectPanel({
     <section className="panel" aria-labelledby="start-heading">
       <div className="panel-header">
         <h2 id="start-heading" className="panel-title">
-          Session control
+          Start a session
         </h2>
-        <span className="text-[10px] text-warning">Local simulation</span>
+        <span className="text-[12px] font-medium text-warning">Local simulation</span>
       </div>
-      <div className="px-4 py-6">
-        <p className="text-[14px] font-medium text-ink">No active session.</p>
-        <p className="mt-2 max-w-[62ch] text-[12.5px] leading-5 text-muted">
-          Start a local LiteSVM session to delegate authority to the fixture agent. The sandbox
-          opens one VM with the real Phoenix Eternal, Ember, Hawkeye and TETHERLINE binaries,
-          then returns the mandate, margin and position state read from it.
+      <div className="px-6 py-10 text-center">
+        <p className="text-[16px] font-semibold text-ink">No active session</p>
+        <p className="mx-auto mt-2 max-w-[46ch] text-[14px] leading-6 text-muted">
+          Open one local sandbox, delegate authority to the agent, and read its mandate, margin and
+          position back from the chain simulation.
         </p>
-
-        <div className="mt-4 border-y border-line">
-          {facts.map((row) => (
-            <div
-              key={row.label}
-              className="grid gap-1 border-b border-line py-2.5 last:border-0 sm:grid-cols-[100px_1fr] sm:gap-3"
-            >
-              <span className="text-[11px] text-faint">{row.label}</span>
-              <span className="text-[11.5px] leading-5 text-ink">{row.value}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={onStart}
-            loading={pending}
-            disabled={disabled}
-          >
-            Start sandbox session
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button variant="primary" size="lg" onClick={onStart} loading={pending} disabled={disabled}>
+            Start simulation
           </Button>
-          <Button asChild variant="secondary" size="lg">
-            <Link href="/execution">Open Execution Terminal</Link>
+          <Button asChild variant="ghost" size="lg">
+            <Link href="/execution">Open Execute</Link>
           </Button>
         </div>
-        <p className="mt-3 text-[10.5px] leading-4 text-faint">
-          This is not live trading. A start request fails if the sandbox is offline; the
-          interface does not substitute a local mock session.
+        <p className="mt-4 text-[12px] leading-5 text-faint">
+          No live venue, keys or funds. A start request fails if the sandbox is offline; no local
+          mock session is substituted.
         </p>
       </div>
     </section>

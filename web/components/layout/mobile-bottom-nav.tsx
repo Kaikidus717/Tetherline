@@ -12,9 +12,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile primary navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-3 bottom-3 z-40 rounded-2xl border border-line-strong/50 bg-surface/70 shadow-xl shadow-black/30 backdrop-blur-xl md:hidden"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-5 gap-1 p-1.5">
         {navItems.map((item) => {
           const active =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -26,21 +26,25 @@ export function MobileBottomNav() {
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex min-h-14 items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
-                  active ? "bg-elevated/40" : "hover:bg-elevated/25",
+                  "flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                  active
+                    ? "bg-elevated/80 text-ink"
+                    : "text-muted hover:bg-elevated/40 hover:text-ink",
                 )}
               >
-                {active ? (
-                  <span
-                    className="absolute inset-x-4 top-0 h-[2px] bg-accent"
-                    aria-hidden="true"
-                  />
-                ) : null}
                 <Icon
-                  className={cn("h-5 w-5", active ? "text-ink" : "text-muted")}
+                  className={cn("h-5 w-5", active ? "text-accent" : "text-current")}
                   strokeWidth={1.75}
                   aria-hidden="true"
                 />
+                <span
+                  className={cn(
+                    "max-w-full truncate px-1 text-[12px] leading-none",
+                    active ? "font-medium text-ink" : "text-muted",
+                  )}
+                >
+                  {item.shortLabel}
+                </span>
               </Link>
             </li>
           );

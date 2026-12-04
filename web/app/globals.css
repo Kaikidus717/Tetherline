@@ -3,48 +3,53 @@
 @tailwind utilities;
 
 :root {
-  --background: #0b1017;
-  --surface: #111923;
-  --surface-elevated: #182432;
+  /* Neutral charcoal surfaces with one soft blue accent. */
+  --background: #16181c;
+  --surface: #1e2126;
+  --surface-elevated: #272b32;
 
-  --canvas: #0b1017;
-  --raised: #0d141c;
-  --panel: #111923;
-  --panel-2: #16212d;
-  --panel-3: #1b2938;
+  --canvas: #16181c;
+  --raised: #1a1d22;
+  --panel: #1e2126;
+  --panel-2: #23262c;
+  --panel-3: #272b32;
 
-  --accent: #28d9b0;
-  --accent-dim: #1b9b80;
-  --solana-purple: #9945ff;
-  --deep-blue: #075985;
-  --blue-bright: #4aa3cf;
+  --accent: #6ea8fe;
+  --accent-dim: #4b86db;
+  --success: #4cc38a;
+  /* Legacy aliases kept so existing utilities resolve to the neutral palette. */
+  --solana-purple: #6ea8fe;
+  --deep-blue: #464d59;
+  --blue-bright: #6ea8fe;
 
-  --text-primary: #f4f7fa;
-  --text-secondary: #8493a5;
-  --text-faint: #7c8ea3;
+  --text-primary: #eceef1;
+  --text-secondary: #b3bac6;
+  --text-faint: #939bab;
 
-  --danger: #ff5364;
-  --warning: #ffb547;
+  --danger: #f2777a;
+  --warning: #e5a83b;
 
   /* RGB channels let Tailwind generate alpha variants (bg-accent/10, etc.). */
-  --background-rgb: 11 16 23;
-  --raised-rgb: 13 20 28;
-  --surface-rgb: 17 25 35;
-  --elevated-rgb: 24 36 50;
-  --accent-rgb: 40 217 176;
-  --accent-dim-rgb: 27 155 128;
-  --solana-rgb: 153 69 255;
-  --deep-blue-rgb: 7 89 133;
-  --blue-bright-rgb: 74 163 207;
-  --ink-rgb: 244 247 250;
-  --muted-rgb: 132 147 165;
-  --faint-rgb: 124 142 163;
-  --danger-rgb: 255 83 100;
-  --warning-rgb: 255 181 71;
+  --background-rgb: 22 24 28;
+  --raised-rgb: 26 29 34;
+  --surface-rgb: 30 33 38;
+  --elevated-rgb: 39 43 50;
+  --accent-rgb: 110 168 254;
+  --accent-dim-rgb: 75 134 219;
+  --success-rgb: 76 195 138;
+  --solana-rgb: 110 168 254;
+  --deep-blue-rgb: 70 77 89;
+  --blue-bright-rgb: 110 168 254;
+  --ink-rgb: 236 238 241;
+  --muted-rgb: 179 186 198;
+  --faint-rgb: 147 155 171;
+  --danger-rgb: 242 119 122;
+  --warning-rgb: 229 168 59;
 
-  --border: rgba(244, 247, 250, 0.09);
-  --border-strong: rgba(244, 247, 250, 0.2);
-  --border-accent: rgba(40, 217, 176, 0.38);
+  --border: #2f343d;
+  --border-strong: #464d59;
+  --border-control: #6b7382;
+  --border-accent: rgba(110, 168, 254, 0.45);
 }
 
 * {
@@ -61,7 +66,7 @@ body {
   background: var(--background);
   color: var(--text-primary);
   font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   font-feature-settings: "ss01" on, "cv05" on;
   -webkit-font-smoothing: antialiased;
@@ -69,7 +74,7 @@ body {
 }
 
 ::selection {
-  background: rgba(40, 217, 176, 0.24);
+  background: rgba(110, 168, 254, 0.26);
   color: var(--text-primary);
 }
 
@@ -87,13 +92,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Technical markers only. */
+/* Technical markers: mono captions, sentence case, never under 12px. */
 .marker {
   font-family: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* A ruled section: one line carries the hierarchy. */
@@ -105,31 +110,33 @@ body {
 .panel {
   border: 1px solid var(--border);
   background: var(--panel);
-  border-radius: 2px;
+  border-radius: 10px;
+  overflow: hidden;
 }
 
 .panel-header {
   display: flex;
-  min-height: 44px;
+  min-height: 56px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   border-bottom: 1px solid var(--border);
-  padding: 10px 16px;
+  padding: 12px 24px;
 }
 
 .panel-title {
-  font-size: 13px;
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
 /* A faint measurement grid behind real charts and data fields. */
 .instrument-grid {
   background-image:
-    linear-gradient(to right, rgba(244, 247, 250, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(244, 247, 250, 0.032) 1px, transparent 1px);
+    linear-gradient(to right, rgba(236, 238, 241, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(236, 238, 241, 0.04) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
@@ -148,14 +155,14 @@ body {
 .ledger-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ledger-table th {
   border-bottom: 1px solid var(--border);
-  padding: 8px 12px;
+  padding: 10px 16px;
   text-align: left;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -163,12 +170,12 @@ body {
 
 .ledger-table td {
   border-bottom: 1px solid var(--border);
-  padding: 10px 12px;
+  padding: 10px 16px;
   vertical-align: middle;
 }
 
 .ledger-table tbody tr:hover {
-  background: rgba(24, 36, 50, 0.4);
+  background: rgba(39, 43, 50, 0.45);
 }
 
 /* Restrained scrollbars for dense terminal surfaces. */

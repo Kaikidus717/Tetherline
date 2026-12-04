@@ -15,10 +15,10 @@ import { formatClock, formatQuoteLots } from "@/lib/format";
 import { safeChartNumber } from "@/lib/exact";
 
 const series = [
-  { key: "collateral", label: "Collateral", color: "#4aa3cf" },
-  { key: "free", label: "Free collateral", color: "#28d9b0" },
-  { key: "initial", label: "Initial margin", color: "#8493a5" },
-  { key: "maintenance", label: "Maintenance margin", color: "#ffb547" },
+  { key: "collateral", label: "Collateral", color: "#6ea8fe" },
+  { key: "free", label: "Free collateral", color: "#4cc38a" },
+  { key: "initial", label: "Initial margin", color: "#b3bac6" },
+  { key: "maintenance", label: "Maintenance margin", color: "#e5a83b" },
 ] as const;
 
 type SeriesKey = (typeof series)[number]["key"];
@@ -136,19 +136,19 @@ export function MarginChart({
       <div className="h-[180px] w-full" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="rgba(244,247,250,0.07)" vertical={false} />
+            <CartesianGrid stroke="rgba(236,238,241,0.07)" vertical={false} />
             <XAxis
               dataKey="time"
-              tick={{ fill: "#8493a5", fontSize: 10 }}
-              axisLine={{ stroke: "rgba(244,247,250,0.14)" }}
+              tick={{ fill: "#939bab", fontSize: 12 }}
+              axisLine={{ stroke: "rgba(236,238,241,0.14)" }}
               tickLine={false}
               minTickGap={28}
             />
             <YAxis
-              tick={{ fill: "#8493a5", fontSize: 10 }}
+              tick={{ fill: "#939bab", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
-              width={58}
+              width={64}
               tickFormatter={(value) =>
                 Intl.NumberFormat("en-US", {
                   notation: "compact",
@@ -165,7 +165,7 @@ export function MarginChart({
                   shown={shown}
                 />
               )}
-              cursor={{ stroke: "rgba(244,247,250,0.18)" }}
+              cursor={{ stroke: "rgba(236,238,241,0.18)" }}
             />
             {shown.map((item) => (
               <Line

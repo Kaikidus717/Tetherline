@@ -11,19 +11,14 @@ export function BrandWordmark({ className }: { className?: string }) {
     <Link
       href="/"
       className={cn(
-        "group inline-flex items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "group inline-flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         className,
       )}
-      aria-label="TETHERLINE Command Center"
+      aria-label="Tetherline Overview"
     >
-      <span className="h-5 w-px bg-accent" aria-hidden="true" />
-      <span className="flex flex-col">
-        <span className="text-[15px] font-semibold leading-none tracking-[0.14em] text-ink">
-          TETHERLINE
-        </span>
-        <span className="mt-1 text-[8.5px] font-medium leading-none tracking-[0.2em] text-muted">
-          EXECUTION CONTROL
-        </span>
+      <span className="h-5 w-1 rounded-full bg-accent" aria-hidden="true" />
+      <span className="text-[17px] font-semibold leading-none tracking-tight text-ink">
+        Tetherline
       </span>
     </Link>
   );

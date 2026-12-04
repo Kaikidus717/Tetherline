@@ -25,8 +25,8 @@ export default function RiskPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Risk & Mandates"
-        subtitle="The owner-defined authority boundary for autonomous execution: every configured constraint, current utilization and the latest Hawkeye sandbox reading. Configuration is read-only."
+        title="Limits"
+        subtitle="What the owner allows this agent to do."
         actions={
           session ? (
             <>

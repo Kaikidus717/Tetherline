@@ -23,9 +23,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
             closeButton
             toastOptions={{
               style: {
-                background: "#111923",
-                border: "1px solid rgba(244, 247, 250, 0.12)",
-                color: "#F4F7FA",
+                background: "#1e2126",
+                border: "1px solid #464d59",
+                color: "#eceef1",
               },
             }}
           />

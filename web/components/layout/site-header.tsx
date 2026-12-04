@@ -1,16 +1,17 @@
 "use client";
 
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 
 import { useHealthQuery, useSandboxQueries } from "@/hooks/use-sandbox-queries";
+import { formatDuration } from "@/lib/format";
 import { navItems } from "@/lib/navigation";
 import { useSessionStore } from "@/lib/stores/session-store";
 import { cn } from "@/lib/utils";
 
 import { BrandWordmark } from "./brand-wordmark";
-import { EnvironmentBadge } from "./environment-badge";
-import { SessionIndicator } from "./session-indicator";
 
 type AgentState = {
   label: string;
@@ -29,48 +30,70 @@ function useAgentState(): AgentState {
   return { label: "Active", tone: "success" };
 }
 
-const agentTone: Record<AgentState["tone"], { dot: string; text: string }> = {
-  success: { dot: "bg-accent", text: "text-accent" },
+const toneStyles: Record<AgentState["tone"], { dot: string; text: string }> = {
+  success: { dot: "bg-success", text: "text-success" },
   warning: { dot: "bg-warning", text: "text-warning" },
   danger: { dot: "bg-danger", text: "text-danger" },
   neutral: { dot: "bg-faint", text: "text-muted" },
 };
 
-function AgentStatus() {
+function StatusMenu() {
   const agent = useAgentState();
-  return (
-    <div
-      className="flex items-center gap-1.5"
-      role="status"
-      aria-live="polite"
-      aria-label={`Agent status: ${agent.label}`}
-    >
-      <span className={cn("h-1.5 w-1.5 shrink-0", agentTone[agent.tone].dot)} aria-hidden="true" />
-      <span className={cn("text-[11px] font-medium", agentTone[agent.tone].text)}>
-        {agent.label}
-      </span>
-    </div>
-  );
-}
-
-function SandboxStatus() {
   const health = useHealthQuery();
-  const status = health.isLoading
-    ? { label: "Syncing", tone: "bg-faint", text: "text-muted" }
+  const session = useSessionStore((state) => state.session);
+  const label = useSessionStore((state) => state.label);
+  const sandbox = health.isLoading
+    ? "Checking"
     : health.isError
-      ? { label: "Offline", tone: "bg-danger", text: "text-danger" }
+      ? "Offline"
       : health.data?.ok
-        ? { label: "Online", tone: "bg-accent", text: "text-accent" }
-        : { label: "Unhealthy", tone: "bg-danger", text: "text-danger" };
+        ? "Online"
+        : "Unhealthy";
 
   return (
-    <span className="inline-flex items-center gap-1.5" role="status" aria-live="polite">
-      <span className={cn("h-1.5 w-1.5", status.tone)} aria-hidden="true" />
-      <span className={cn("text-[10.5px]", status.text)}>Sandbox {status.label}</span>
-      {health.data ? (
-        <span className="mono text-[10px] text-faint">{health.data.versions.sandbox}</span>
-      ) : null}
-    </span>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger className="inline-flex h-9 shrink-0 items-center gap-2 rounded-md border border-control/70 bg-elevated/60 px-3 text-[13px] font-medium text-ink transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <span
+          className={cn("h-2 w-2 rounded-full", toneStyles[agent.tone].dot)}
+          aria-hidden="true"
+        />
+        <span role="status" aria-live="polite">
+          {agent.label}
+        </span>
+        <ChevronDown className="h-3.5 w-3.5 text-faint" aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={8}
+          className="z-50 w-72 rounded-lg border border-line-strong bg-elevated p-4 shadow-xl shadow-black/40"
+        >
+          <dl className="space-y-3 text-[13px]">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Session</dt>
+              <dd className="text-right text-ink">
+                {session && label
+                  ? `${label} · ${formatDuration(session.ttlSeconds)} TTL`
+                  : "None"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Agent</dt>
+              <dd className={cn("font-medium", toneStyles[agent.tone].text)}>{agent.label}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">Service</dt>
+              <dd className="text-right text-ink">
+                Sandbox {sandbox}
+                {health.data ? (
+                  <span className="mono ml-1.5 text-faint">{health.data.versions.sandbox}</span>
+                ) : null}
+              </dd>
+            </div>
+          </dl>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
@@ -78,28 +101,12 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-background">
-      <div className="w-full px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-b border-line py-1.5">
-          <EnvironmentBadge />
-          <span className="hidden h-3 w-px bg-line md:block" aria-hidden="true" />
-          <SessionIndicator />
-          <span className="hidden h-3 w-px bg-line md:block" aria-hidden="true" />
-          <AgentStatus />
-          <span className="hidden h-3 w-px bg-line md:block" aria-hidden="true" />
-          <SandboxStatus />
-          <span className="hidden h-3 w-px bg-line md:block" aria-hidden="true" />
-          <span className="mono text-[9px] uppercase tracking-[0.06em] text-warning">
-            Local simulation
-          </span>
-        </div>
+    <header className="sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur">
+      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-6 px-4 sm:px-8">
+        <BrandWordmark className="shrink-0" />
 
-        <div className="flex items-center gap-6">
-          <BrandWordmark className="shrink-0 py-2" />
-          <nav
-            aria-label="Primary navigation"
-            className="hidden min-w-0 flex-1 items-center justify-between gap-4 md:flex lg:gap-6"
-          >
+        <div className="ml-auto flex min-w-0 items-center gap-7">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-7 md:flex">
             {navItems.map((item) => {
               const active =
                 item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -109,17 +116,28 @@ export function SiteHeader() {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative whitespace-nowrap border-b-2 py-2.5 text-[12px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                    active
-                      ? "border-accent font-semibold text-ink"
-                      : "border-transparent text-muted hover:text-ink",
+                    "relative whitespace-nowrap py-2 text-[14px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                    active ? "font-medium text-ink" : "text-muted hover:text-ink",
                   )}
                 >
                   {item.label}
+                  {active ? (
+                    <span
+                      className="absolute inset-x-0 -bottom-[15px] h-0.5 rounded-full bg-accent"
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </Link>
               );
             })}
           </nav>
+
+          <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-[12px] font-medium text-warning sm:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
+            Simulation
+          </span>
+
+          <StatusMenu />
         </div>
       </div>
     </header>
