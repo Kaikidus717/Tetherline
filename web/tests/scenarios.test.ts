@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import type { OrderResponse } from "@/lib/api";
@@ -71,6 +74,36 @@ describe("20-scenario fixture", () => {
     expect(mismatches).toEqual([]);
     expect(replaySnapshot.scenarios.filter((scenario) => scenario.actual === "pass")).toHaveLength(
       10,
+    );
+  });
+
+  it("keeps the README current-fixture table in sync with the UI", () => {
+    const readmePath = [
+      path.resolve(process.cwd(), "README.md"),
+      path.resolve(process.cwd(), "..", "README.md"),
+    ].find((candidate) => fs.existsSync(candidate));
+    if (!readmePath) throw new Error("README.md not found from the test working directory");
+    const readme = fs.readFileSync(readmePath, "utf8");
+    const section = readme.split("### Current fixture")[1]?.split("### Earlier")[0] ?? "";
+    const rows = Array.from(
+      section.matchAll(
+        /^\|\s*(\d+)\s*\|\s*(Buy|Sell)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(pass|refuse)\s*\|/gm,
+      ),
+    ).map((match) => ({
+      side: match[2] === "Buy" ? "bid" : "ask",
+      numBaseLots: Number(match[3]),
+      priceInTicks: match[4],
+      expected: match[5] as "pass" | "refuse",
+    }));
+
+    expect(rows).toHaveLength(20);
+    expect(rows).toEqual(
+      SCENARIOS.map(({ side, numBaseLots, priceInTicks, expected }) => ({
+        side,
+        numBaseLots,
+        priceInTicks,
+        expected,
+      })),
     );
   });
 

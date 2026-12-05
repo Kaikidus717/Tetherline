@@ -73,6 +73,55 @@ regression test in `sandbox/tests/api.rs` and preserved with the raw response in
 The first request after 15 minutes idle takes about a minute: Render free instances sleep, and the
 UI shows an explicit warming state instead of guessing.
 
+
+## The 20-scenario fixture
+
+The Execute page's **Run all 20 scenarios** button and the recorded replay use the same committed
+expectations (`web/lib/replay/snapshot.json`, derived by `web/lib/scenarios.ts`). A Vitest test
+parses the table below and fails if the README drifts from the fixture.
+
+### Current fixture (used by the UI)
+
+| # | Side | Size (base lots) | Price (ticks) | Expected |
+|---|---|---|---|---|
+| 1 | Buy | 1 | 100500 | pass |
+| 2 | Buy | 2 | 100500 | pass |
+| 3 | Buy | 5 | 100500 | pass |
+| 4 | Buy | 10 | 100500 | pass |
+| 5 | Buy | 25 | 100500 | pass |
+| 6 | Sell | 1 | 99500 | pass |
+| 7 | Sell | 2 | 99500 | pass |
+| 8 | Sell | 5 | 99500 | pass |
+| 9 | Sell | 10 | 99500 | pass |
+| 10 | Sell | 25 | 99500 | pass |
+| 11 | Buy | 26 | 100000 | refuse |
+| 12 | Buy | 50 | 100500 | refuse |
+| 13 | Sell | 26 | 100000 | refuse |
+| 14 | Sell | 100 | 99500 | refuse |
+| 15 | Buy | 5 | 100501 | refuse |
+| 16 | Buy | 5 | 101000 | refuse |
+| 17 | Buy | 1 | 120000 | refuse |
+| 18 | Sell | 5 | 99499 | refuse |
+| 19 | Sell | 5 | 95000 | refuse |
+| 20 | Sell | 25 | 90000 | refuse |
+
+The current fixture uses **top-of-book prices** (bid 100,500 / ask 99,500). Mid-book prices such as
+100,000 or 99,900 hit a Phoenix liquidity error in the bundled orderbook, so they are not used as
+expected passes. Refusals decode as `SIZE`, `MAX_BUY_PRICE`, or `MIN_SELL_PRICE`. The live board
+compares every real simulate response against these expectations and highlights mismatches.
+
+### Earlier UI simulation list (preserved, historical)
+
+This is the original README list, kept for reference. It is **not** the current board: several of
+its “pass” prices are mid-book and produce a Phoenix liquidity error against the bundled fixture.
+
+- **10 that pass (Normal):** Buy 1@100,500 · Buy 5@100,000 · Buy 10@99,900 · Buy 25@100,500 ·
+  Buy 25@100,000 · Sell 1@99,500 · Sell 5@100,000 · Sell 10@100,100 · Sell 25@99,500 ·
+  Sell 25@100,000
+- **10 that fail (Normal):** Buy 26@100,000 · Buy 50@100,500 · Sell 26@100,000 · Sell 100@99,500
+  (size cap) · Buy 5@100,501 · Buy 5@101,000 · Buy 1@120,000 (buy ceiling) · Sell 5@99,499 ·
+  Sell 5@95,000 · Sell 25@90,000 (sell floor)
+
 ---
 
 ## Bring your own agent (MCP)
