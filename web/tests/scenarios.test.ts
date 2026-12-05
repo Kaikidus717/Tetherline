@@ -84,7 +84,7 @@ describe("20-scenario fixture", () => {
     ].find((candidate) => fs.existsSync(candidate));
     if (!readmePath) throw new Error("README.md not found from the test working directory");
     const readme = fs.readFileSync(readmePath, "utf8");
-    const section = readme.split("### Current fixture")[1]?.split("### Earlier")[0] ?? "";
+    const section = readme.split("### Current fixture")[1]?.split("## Bring your own agent")[0] ?? "";
     const rows = Array.from(
       section.matchAll(
         /^\|\s*(\d+)\s*\|\s*(Buy|Sell)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(pass|refuse)\s*\|/gm,

@@ -9,7 +9,7 @@ export function SiteFooter() {
     <footer className="mt-8 border-t border-line">
       <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-2 px-4 py-4 text-[10.5px] text-faint sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <p>Local LiteSVM simulation. Not live trading.</p>
-        <p>Built for the Phoenix x World x Solflare hackathon.</p>
+        <p>Built for the Perps and Prediction Market Solana hackathon.</p>
         <Link
           href="/infrastructure"
           className="inline-flex min-h-11 items-center text-muted underline-offset-4 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"

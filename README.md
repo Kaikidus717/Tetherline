@@ -110,18 +110,6 @@ The current fixture uses **top-of-book prices** (bid 100,500 / ask 99,500). Mid-
 expected passes. Refusals decode as `SIZE`, `MAX_BUY_PRICE`, or `MIN_SELL_PRICE`. The live board
 compares every real simulate response against these expectations and highlights mismatches.
 
-### Earlier UI simulation list (preserved, historical)
-
-This is the original README list, kept for reference. It is **not** the current board: several of
-its “pass” prices are mid-book and produce a Phoenix liquidity error against the bundled fixture.
-
-- **10 that pass (Normal):** Buy 1@100,500 · Buy 5@100,000 · Buy 10@99,900 · Buy 25@100,500 ·
-  Buy 25@100,000 · Sell 1@99,500 · Sell 5@100,000 · Sell 10@100,100 · Sell 25@99,500 ·
-  Sell 25@100,000
-- **10 that fail (Normal):** Buy 26@100,000 · Buy 50@100,500 · Sell 26@100,000 · Sell 100@99,500
-  (size cap) · Buy 5@100,501 · Buy 5@101,000 · Buy 1@120,000 (buy ceiling) · Sell 5@99,499 ·
-  Sell 5@95,000 · Sell 25@90,000 (sell floor)
-
 ---
 
 ## Bring your own agent (MCP)
