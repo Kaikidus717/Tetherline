@@ -164,7 +164,8 @@ the 26-lot order refused `SIZE actual=26 limit=25`; the risk-breach order refuse
 `MAINTENANCE_CAP actual=335000 limit=1` **after** the Phoenix fill, with all six proof fields
 unchanged. Full prompt, tool calls, results and verification are in
 [`docs/evidence/agent-llm/`](docs/evidence/agent-llm/). A deterministic external MCP client
-(`mcp/tests/agent-demo.mjs`, 16/16) remains as a no-LLM regression harness.
+(`mcp/tests/agent-demo.mjs`, 16/16) remains as a no-LLM regression harness. Both agent runs were
+captured on the **pre-UI runtime `d49c5ff`**; the current UI build is `b191a74` (see Evidence).
 
 ---
 
@@ -211,32 +212,39 @@ See [`docs/PATCH-PROVENANCE.md`](docs/PATCH-PROVENANCE.md) and
 
 ## Evidence, not adjectives
 
-Everything below was executed on 2026-12-04. Code commit for the final production evidence:
-**`d49c5ff`**. Documentation commits after it do not change runtime code.
+### Current production build (UI upgrade)
 
-| Check | Result | Where |
+- **Current `main`:** `76da0b7` (docs/test-only commit after the UI freeze)
+- **Current production UI/runtime:** `b191a74` (the seven UI commits, `949bf81` … `b191a74`)
+- **Vercel:** `tetherline-iq5hstnkc-kaikidus717s-projects.vercel.app` — Ready, production
+- **Render:** `dep-dc9sg649` — live
+- **CI:** [run 47498144054](https://github.com/Kaikidus717/Tetherline/actions/runs/47498144054) — completed success (rust, TypeScript, live integration)
+- **Web unit tests:** **57/57** across 13 files (43 original + 6 reliability + 7 scenario/README-sync + 1 proof-strip)
+- **Playwright:** **8/8** across 4 specs (judge flow, mobile shell, Run demo/20 scenarios/replay/warm-up, 390/1440 screenshot+overflow)
+- **Rust:** sandbox unit 19/19, API 28/28, real-venue matrix 14/14
+- **MCP/SDK:** MCP unit 14/14, SDK 22/22, hosted smoke 17/17, frontend→MCP attach 26/26
+- **Live auth:** 10/10; direct unauthenticated `POST /session` → 401; 23 production client assets scanned, 0 secret leaks
+- **Web build:** 9 routes, including `/opengraph-image`
+
+The UI commit itself (`b191a74`) ran CI [47466835967](https://github.com/Kaikidus717/Tetherline/actions/runs/47466835967) and deployed Vercel `tetherline-eg4je50ax` / Render `dep-dc9n9ccs`. The later `76da0b7` commit changes only the README and web tests.
+
+### Historical execution evidence (kept on its original SHA)
+
+These agent and rollback runs were captured **before** the UI commits. They remain valid evidence
+for the sandbox/adapter and atomic rollback, not for the current UI build:
+
+| Check | Result | Build |
 |---|---|---|
-| Rust sandbox unit tests | **19/19** | `cargo test -p tetherline-sandbox --lib` |
-| Sandbox API (auth, CORS, rate limit, provenance, idempotency) | **28/28** | `cargo test -p tetherline-sandbox --test api -- --test-threads=1` |
-| Real-venue LiteSVM matrix | **14/14** | `cargo test -p tetherline-litesvm --test backend -- --test-threads=1` |
-| Web unit tests | **43/43** | `pnpm --dir web test` |
-| Web production build | pass, 8 routes | `pnpm --dir web build` |
-| SDK unit tests | **22/22** | `pnpm --dir ts test` |
-| MCP unit tests | **14/14** | `pnpm --dir mcp test` |
-| MCP smoke, hosted | **17/17** | [`final-tests/mcp-smoke.txt`](docs/evidence/final-tests/mcp-smoke.txt) |
-| Frontend session → independent MCP attach | **26/26** | [`final-tests/mcp-attach.txt`](docs/evidence/final-tests/mcp-attach.txt) |
-| External agent demo, hosted | **16/16** | [`agent-demo/report.md`](docs/evidence/agent-demo/report.md) |
-| Real LLM agent (DeepSeek V4.1 Flash 1017 via NanoGPT), hosted | **18/18** | [`agent-llm/report.md`](docs/evidence/agent-llm/report.md) |
-| Post-CPI ordering proof (live risk-breach response) | fill → Hawkeye → cap → revert | [`cpi-proof/README.md`](docs/evidence/cpi-proof/README.md) |
-| Playwright judge flow + mobile, hosted | **2/2** | [`final-tests/playwright.txt`](docs/evidence/final-tests/playwright.txt) |
-| Live auth boundary | 10/10 | `bash tools/verify-auth.sh` |
-| GitHub Actions (rust, TypeScript, live integration) | **green** | [run 47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) |
+| Real LLM agent (NanoGPT DeepSeek V4.1 Flash 1017) | **18/18** | repo `6e0b254`, runtime `d49c5ff`; Vercel `cnro0hsy9`, Render `dep-dc9hu4bm`; CI [47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) |
+| Deterministic external agent | **16/16** | same build |
+| Post-CPI rollback proof (fill → Hawkeye → cap → revert) | verified | same build |
+| MCP smoke / attach | **17/17 / 26/26** | same build |
+| Playwright (original 2 specs) | **2/2** | same build |
+| Web unit tests at that time | **43/43** | same build |
 
-Production deployments verified at the same commit: Vercel `tetherline-cnro0hsy9` (Ready) and
-Render `dep-dc9hu4bm` (live). Direct unauthenticated `POST /session` to Render returns **401**;
-the same call through the Vercel proxy succeeds because the proxy injects the server secret even
-when the browser sends a bogus `Authorization` header. A production bundle scan of 23 assets found
-**zero** references to the secret.
+The earlier “documentation-only” statement applied to `73a6677 → d49c5ff`. The seven UI commits
+changed runtime code, so the current build is listed separately above; the historical runs are
+never reassigned to a later SHA.
 
 ---
 

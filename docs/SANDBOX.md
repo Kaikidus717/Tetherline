@@ -393,6 +393,12 @@ skipped. The older audit below is retained as historical evidence.
 - GitHub Actions run
   [47416496184](https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184) for
   `d49c5ff`: **completed success**.
+- Current production build (UI freeze): `main` **`76da0b7`**, runtime/UI **`b191a74`**; Vercel
+  `tetherline-iq5hstnkc`, Render `dep-dc9sg649`; CI
+  [47498144054](https://github.com/Kaikidus717/Tetherline/actions/runs/47498144054) — success; web
+  **57/57**, Playwright **8/8**. The `d49c5ff` entries above are historical sandbox/adapter
+  evidence, not the current UI build.
+
 - Full reproduction pack: [`EVIDENCE.md`](EVIDENCE.md).
 
 

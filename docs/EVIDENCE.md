@@ -4,24 +4,43 @@ This file preserves the exact artifacts a judge needs to reproduce or audit the 
 README. Nothing here is inferred: every result below was produced by a command in this repository
 against the deployed stack or the committed pinned binaries.
 
-## Identity of the tested build
+## Current production build
 
 | Field | Value |
 |---|---|
-| Runtime code commit | `d49c5ff` (`fix: friendly cold-start behavior for agents and the terminal`) |
-| Branch | `main` (fast-forwarded from the reviewed feature branch; no force-push) |
-| CI run for this SHA | https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184 — **completed success** (rust, typescript, integration) |
-| Earlier full pass | https://github.com/Kaikidus717/Tetherline/actions/runs/47406403789 — `73a6677`, success |
-| Vercel deployment | `tetherline-cnro0hsy9-kaikidus717s-projects.vercel.app` — **Ready**, production |
+| Current `main` | `76da0b7` (docs/test-only commit after the UI freeze) |
+| Current production UI/runtime | `b191a74` (the seven UI commits, `949bf81` … `b191a74`) |
+| UI commit CI | https://github.com/Kaikidus717/Tetherline/actions/runs/47466835967 — success |
+| Current CI | https://github.com/Kaikidus717/Tetherline/actions/runs/47498144054 — success (rust, typescript, integration) |
+| Vercel | `tetherline-iq5hstnkc-kaikidus717s-projects.vercel.app` — Ready, production (from `76da0b7`) |
+| Render | `dep-dc9sg649` — live (from `76da0b7`) |
 | Public terminal | https://tetherline.vercel.app |
-| Render deployment | `dep-dc9hu4bm` — **live** |
 | Public sandbox | https://tetherline-sandbox.onrender.com (`/health` public) |
-| Adapter | `mcp/dist/sandbox/index.js` (sandbox-backed MCP, 13 tools) |
+| Current suite counts | Web **57/57** (13 files), Playwright **8/8** (4 specs), Rust 19/28/14, MCP unit 14, SDK 22, hosted smoke 17, attach 26, live auth 10, web build 9 routes |
 
-A documentation-only commit made after the evidence runs changes this file and the README, not
-runtime code; the deployed code remains the commit above.
+The `76da0b7` commit changes only the README and web tests relative to the UI build `b191a74`.
+
+## Historical execution evidence (original SHA)
+
+The agent and rollback evidence below was captured **before** the UI commits. It remains attached to
+its original build and is not reassigned to a later SHA:
+
+| Field | Value |
+|---|---|
+| Repository during the LLM run | `6e0b254` |
+| Runtime code | `d49c5ff` |
+| Vercel deployment | `tetherline-cnro0hsy9-kaikidus717s-projects.vercel.app` — Ready |
+| Render deployment | `dep-dc9hu4bm` — live |
+| CI run | https://github.com/Kaikidus717/Tetherline/actions/runs/47416496184 — success |
+| Web tests at that time | 43/43 |
+| Playwright at that time | 2/2 |
+
+The earlier “documentation-only” statement applied to `73a6677 → d49c5ff`. The seven UI commits
+(`949bf81` … `b191a74`) changed runtime code, so that statement is not true for the current build.
 
 ## Independent external-agent run
+
+- **Build:** runtime `d49c5ff` (pre-UI historical evidence; see “Historical execution evidence”).
 
 - Harness: `mcp/tests/agent-demo.mjs` — a **separate MCP client process** over stdio, no mocks,
   no LLM. It reads the mandate and derives its own orders.
@@ -48,6 +67,8 @@ The recorded session ids are closed and expire after the sandbox TTL (30 minutes
 usable credentials. No service secret, header value or local path appears in the transcript.
 
 ## Real LLM agent run (NanoGPT · DeepSeek V4.1 Flash 1017)
+
+- **Build:** repository `6e0b254`, runtime `d49c5ff` (pre-UI historical evidence).
 
 - Harness: `mcp/tests/agent-llm-demo.mjs`
 - Model: `deepseek/deepseek-v4.1-flash-1017` via `https://api.nano-gpt.com/api/v1`
@@ -76,6 +97,8 @@ Verified evidence from the LLM run:
 
 ## Post-CPI proof (why "post-trade" is literal)
 
+Captured at runtime `d49c5ff` (pre-UI historical evidence).
+
 `docs/evidence/cpi-proof/risk-breach-response.json` preserves a live risk-breach response. Its
 ordered logs show the venue CPI and fill **before** the Tetherline refusal:
 
@@ -96,6 +119,9 @@ The same response reports `traderBytesUnchanged`, `mandateBytesUnchanged`, `posi
 
 
 
+## Historical hosted outputs (runtime d49c5ff)
+
+
 | Suite | Result | Saved output |
 |---|---|---|
 | MCP smoke (hosted) | 17/17 | [`final-tests/mcp-smoke.txt`](evidence/final-tests/mcp-smoke.txt) |
@@ -103,18 +129,26 @@ The same response reports `traderBytesUnchanged`, `mandateBytesUnchanged`, `posi
 | Playwright judge flow + mobile shell (hosted) | 2/2 | [`final-tests/playwright.txt`](evidence/final-tests/playwright.txt) |
 | External agent demo (hosted) | 16/16 | [`agent-demo/report.md`](evidence/agent-demo/report.md) |
 
-## Local suite outputs (same commit)
+## Current local suite outputs (main 76da0b7 / UI b191a74)
 
 | Suite | Result | Command |
 |---|---|---|
 | Sandbox unit | 19/19 | `cargo test -p tetherline-sandbox --lib` |
 | Sandbox API | 28/28 | `cargo test -p tetherline-sandbox --test api -- --test-threads=1` |
 | Real-venue matrix | 14/14 | `cargo test -p tetherline-litesvm --test backend -- --test-threads=1` |
-| Web unit | 43/43 | `pnpm --dir web test` |
-| Web build | 8 routes | `pnpm --dir web build` |
+| Web unit | 57/57 | `pnpm --dir web test` |
+| Web build | 9 routes | `pnpm --dir web build` |
+| Playwright | 8/8 | `pnpm --dir web exec playwright test` |
 | SDK unit | 22/22 | `pnpm --dir ts test` |
 | MCP unit | 14/14 | `pnpm --dir mcp test` |
 | Live auth script | 10/10 | `bash tools/verify-auth.sh` |
+
+## Current UI coverage (main 76da0b7 / UI b191a74)
+
+- Web Vitest: **57/57** across 13 files, including the README↔fixture sync test and the 17/17 proof-strip test.
+- Playwright: **8/8** across 4 specs (judge flow, mobile shell, Run demo/20 scenarios/replay/warm-up, 390/1440 screenshots).
+- CI: [47498144054](https://github.com/Kaikidus717/Tetherline/actions/runs/47498144054) — success.
+
 
 ## Cold-start behavior (the failure this pass fixed)
 
