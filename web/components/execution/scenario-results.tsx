@@ -52,8 +52,7 @@ export function ScenarioResults({
           </p>
         </div>
         <span className="mono text-[11px] text-ink">
-          {actualPass}/{actualPass + actualRefuse} pass · {actualRefuse}/{actualPass + actualRefuse}{" "}
-          refused
+          {actualPass}/{expectedPass} pass · {actualRefuse}/{expectedRefuse} refused
         </span>
       </div>
 

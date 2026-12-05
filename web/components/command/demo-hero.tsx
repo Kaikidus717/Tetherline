@@ -80,11 +80,13 @@ export function DemoHero({
               <Link href="/execution">Open Execute</Link>
             </Button>
           </div>
-          {waiting ? (
-            <p className="mt-2 text-[11px] text-warning" role="status">
-              Waiting for sandbox readiness before a real run can start.
-            </p>
-          ) : null}
+          <div className="mt-2 min-h-[18px]">
+            {waiting ? (
+              <p className="text-[11px] text-warning" role="status">
+                Waiting for sandbox readiness before a real run can start.
+              </p>
+            ) : null}
+          </div>
           {error ? (
             <div className="mt-4 border border-danger/40 bg-danger/[0.05] px-3 py-2.5">
               <p className="text-[11.5px] leading-5 text-danger">{error}</p>

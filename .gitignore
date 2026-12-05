@@ -40,3 +40,7 @@ test-ledger/
 
 # Hosting
 .vercel/
+
+# Local test output
+/test-results/
+web/test-results/

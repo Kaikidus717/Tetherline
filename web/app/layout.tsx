@@ -21,9 +21,27 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tetherline",
+  metadataBase: new URL("https://tetherline.vercel.app"),
+  title: {
+    default: "Tetherline",
+    template: "%s · Tetherline",
+  },
   description:
     "Risk-bounded execution control for autonomous trading agents on Phoenix, demonstrated in a local LiteSVM sandbox.",
+  openGraph: {
+    title: "Tetherline",
+    description:
+      "Give your agent a trading key, not your account. Mandate and post-trade margin checks with atomic rollback.",
+    url: "https://tetherline.vercel.app",
+    siteName: "Tetherline",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Tetherline",
+    description:
+      "Give your agent a trading key, not your account. Mandate and post-trade margin checks with atomic rollback.",
+  },
 };
 
 export default function RootLayout({

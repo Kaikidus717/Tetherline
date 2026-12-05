@@ -28,9 +28,15 @@ test("desktop judge flow: readiness, fill, atomic rollback, history and infrastr
   await expect(page.locator("aside")).toHaveCount(0);
 
   await start.click();
-  await expect(page.getByText("Active", { exact: true }).first()).toBeVisible({
-    timeout: 120_000,
-  });
+  const active = page.getByText("Active", { exact: true }).first();
+  // A busy demo (rate limit or session cap) surfaces a Retry action.
+  if (!(await active.isVisible({ timeout: 20_000 }).catch(() => false))) {
+    const retry = page.getByRole("button", { name: "Retry" }).first();
+    if (await retry.isVisible().catch(() => false)) {
+      await retry.click();
+    }
+  }
+  await expect(active).toBeVisible({ timeout: 120_000 });
 
   await desktopNav.getByRole("link", { name: "Execute" }).click();
   await expect(page).toHaveURL(/\/execution$/, { timeout: 90_000 });
@@ -41,7 +47,7 @@ test("desktop judge flow: readiness, fill, atomic rollback, history and infrastr
   await expect(page.getByText("Read-only · session state unchanged")).toBeVisible({
     timeout: 60_000,
   });
-  await expect(page.getByText("Preview accepted")).toBeVisible();
+  await expect(page.getByText("Preview accepted").first()).toBeVisible();
 
   // Committing execution under the default mandate.
   await page.getByRole("button", { name: "Execute order" }).click();
@@ -65,7 +71,7 @@ test("desktop judge flow: readiness, fill, atomic rollback, history and infrastr
 
   // Simulation refuses read-only with the real rule.
   await page.getByRole("button", { name: "Simulate order" }).click();
-  await expect(page.getByText("Preview rejected")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Preview rejected").first()).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("MAINTENANCE_CAP").first()).toBeVisible();
 
   // Committing execution must roll back atomically with six-field proof.

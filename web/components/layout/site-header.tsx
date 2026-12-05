@@ -80,7 +80,7 @@ function StatusMenu() {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
         aria-label={agent.label}
-        className="inline-flex h-11 max-w-[190px] shrink-0 items-center gap-2 rounded-md border border-control/70 bg-elevated/60 px-2.5 text-[12.5px] font-medium text-ink transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-9 sm:px-3"
+        className="inline-flex h-11 max-w-[240px] shrink-0 items-center gap-2 rounded-md border border-control/70 bg-elevated/60 px-2.5 text-[12.5px] font-medium text-ink transition-colors hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-9 sm:px-3"
       >
         <span
           className={cn("h-2 w-2 shrink-0 rounded-full", toneStyles[agent.tone].dot)}
@@ -189,11 +189,6 @@ export function SiteHeader() {
               );
             })}
           </nav>
-
-          <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-warning/40 bg-warning/10 px-3 py-1 text-[12px] font-medium text-warning lg:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
-            Simulation
-          </span>
 
           <StatusMenu />
         </div>

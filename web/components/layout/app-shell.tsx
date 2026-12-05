@@ -1,6 +1,6 @@
 import { MobileBottomNav } from "./mobile-bottom-nav";
 import { SandboxStatus } from "./sandbox-status";
-import { SimulationNotice } from "./simulation-notice";
+import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -13,7 +13,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
       <SiteHeader />
-      <SimulationNotice />
       <SandboxStatus />
       <main
         id="main-content"
@@ -22,6 +21,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {children}
       </main>
+      <SiteFooter />
       <MobileBottomNav />
     </div>
   );
