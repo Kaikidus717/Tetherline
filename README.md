@@ -157,28 +157,6 @@ captured on the **pre-UI runtime `d49c5ff`**; the current UI build is `b191a74` 
 
 ---
 
-## Cold starts are part of the protocol, not an excuse
-
-Render free instances sleep after 15 minutes without traffic and take about a minute to wake. A
-naive MCP client hits its ~60-second request timeout and reports a failure that looks like a
-product failure. TETHERLINE handles this explicitly:
-
-- the adapter probes `/health` for **5 seconds** before any session call. A cold host returns
-  `{ "code": "sandbox_warming", "retryable": true, "retryAfterMs": 30000 }` in seconds, not a
-  hang;
-- safe GET reads retry **twice total** with full-jitter backoff (AWS's recommendation), only on
-  timeout, network error or 5xx;
-- mutating POSTs are **never retried automatically**. A lost response returns `outcome_unknown`
-  with a `reconciliation` instruction to resubmit `execute_order` with the **same `operationId`**.
-  The server's idempotency ledger replays the authoritative result instead of executing twice;
-- the terminal shows a warming state, retries health, and keeps session creation and trading
-  disabled until readiness is proven.
-
-The budgets are deliberate: browser 65 s per attempt, Vercel function 120 s (100 s upstream;
-Hobby permits 300 s), MCP 5 s readiness / 20 s reads / 45 s writes, Rust 120 s per worker request.
-
----
-
 ## The trust boundary
 
 The Render service is public, so the security model is explicit rather than implied.
